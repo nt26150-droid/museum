@@ -49,16 +49,76 @@
       box-shadow: 0 0 12px rgba(59, 130, 246, 0.8);
     }
 
-    /* HUD Góc trên bên trái: Vị trí & Thanh chọn nhanh */
-    #hud-top-left {
+    /* HUD panel thu gọn được - góc trên trái */
+    #hud-panel {
       position: fixed;
       top: 16px;
       left: 16px;
       z-index: 100;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
+      max-width: 540px;
       pointer-events: auto;
+      transition: all 0.25s ease;
+    }
+
+    .hud-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    #hud-toggle-btn {
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: #94a3b8;
+      border-radius: 6px;
+      width: 26px;
+      height: 26px;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.2s;
+    }
+    #hud-toggle-btn:hover {
+      background: rgba(239,68,68,0.3);
+      color: #fff;
+      border-color: #ef4444;
+    }
+
+    #hud-panel-body {
+      margin-top: 10px;
+      display: block;
+    }
+
+    /* Pill button khi panel thu gọn */
+    #hud-pill-btn {
+      display: none;
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 100;
+      background: rgba(19, 34, 56, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 24px;
+      color: #e2e8f0;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 18px;
+      cursor: pointer;
+      pointer-events: auto;
+      box-shadow: 0 4px 16px rgba(11,19,32,0.5);
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+    #hud-pill-btn:hover {
+      background: rgba(59,130,246,0.25);
+      border-color: #3b82f6;
+      color: #fff;
+      transform: translateY(-1px);
     }
 
     .glass-card {
@@ -436,32 +496,34 @@
   <div id="crosshair"></div>
 
   <!-- HUD Góc trên bên trái -->
-  <div id="hud-top-left">
-    <div class="glass-card">
+  <!-- HUD panel thu gọn được: Không gian + Chuyển nhanh -->
+  <div id="hud-panel" class="glass-card">
+    <div class="hud-panel-header">
       <div class="room-badge">
         <span>🔬 Không gian:</span>
-        <span class="accent" id="current-room-text">Sảnh Chính (Trung Tâm Khoa Học)</span>
+        <span class="accent" id="current-room-text">Sảnh Chính</span>
       </div>
-      <div class="guide-text">
-        Phím <b>W, A, S, D</b> (hoặc mũi tên) để đi lại • Chuột để quay nhìn • Nhấp vào bảng để xem chi tiết
-      </div>
+      <button id="hud-toggle-btn" title="Thu gọn panel" aria-label="Thu gọn">✕</button>
     </div>
-
-    <!-- Thanh chuyển nhanh 6 không gian -->
-    <div class="glass-card">
-      <div style="font-size: 11px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600;">
+    <div id="hud-panel-body">
+      <div class="guide-text" style="margin-bottom: 10px;">
+        Phím <b>W, A, S, D</b> để đi lại • Chuột để quay nhìn • Nhấp vào bảng xem chi tiết • <b>Ctrl + Y</b> để thả chuột
+      </div>
+      <div style="font-size: 11px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600; letter-spacing: 0.5px;">
         CHUYỂN NHANH ĐẾN GIAN TRIỂN LÃM:
       </div>
       <div class="teleport-bar">
         <button class="tp-btn active" data-room="lobby">Sảnh Chính</button>
         <button class="tp-btn" data-room="1">P1: Trí Tuệ Nhân Tạo</button>
-        <button class="tp-btn" data-room="2">P2: Vũ Trụ & Thiên Văn</button>
-        <button class="tp-btn" data-room="3">P3: Robot & Tự Động</button>
+        <button class="tp-btn" data-room="2">P2: Vũ Trụ &amp; Thiên Văn</button>
+        <button class="tp-btn" data-room="3">P3: Robot &amp; Tự Động</button>
         <button class="tp-btn" data-room="4">P4: Công Nghệ Sinh Học</button>
-        <button class="tp-btn" data-room="5">P5: Năng Lượng & Lượng Tử</button>
+        <button class="tp-btn" data-room="5">P5: Năng Lượng &amp; Lượng Tử</button>
       </div>
     </div>
   </div>
+  <!-- Pill button khi panel bị thu gọn -->
+  <button id="hud-pill-btn" title="Mở rộng bảng điều khiển">🗺️ Không gian &amp; Triển lãm</button>
 
   <!-- HUD Góc trên bên phải -->
   <div id="hud-top-right">
@@ -563,5 +625,27 @@
   <div id="toast">Đã lưu thành công!</div>
 
   <script type="module" src="/src/main.js"></script>
+
+  <!-- Script thu gọn / mở rộng HUD panel -->
+  <script>
+    (function() {
+      var panel   = document.getElementById('hud-panel');
+      var body    = document.getElementById('hud-panel-body');
+      var toggleBtn = document.getElementById('hud-toggle-btn');
+      var pillBtn = document.getElementById('hud-pill-btn');
+
+      toggleBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        panel.style.display = 'none';
+        pillBtn.style.display = 'block';
+      });
+
+      pillBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        pillBtn.style.display = 'none';
+        panel.style.display = 'block';
+      });
+    })();
+  </script>
 </body>
 </html>

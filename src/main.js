@@ -293,343 +293,239 @@ function createVersaillesParquetTexture() {
   return texture;
 }
 
-const parquetTexture = createVersaillesParquetTexture();
-parquetTexture.repeat.set(28, 28);
-
-const floorMat = new THREE.MeshStandardMaterial({
-  map: parquetTexture,
-  roughness: 0.35,
-  metalness: 0.08
-});
-
 // ========================================================
-// HOA VĂN TƯỜNG & KHUNG TRANH CHUẨN KIẾN TRÚC BẢO TÀNG PHÁP
-// (BOISERIE, PHÀO CHỈ HOÀNG GIA & KHUNG MẠ VÀNG LÁ LOUVRE)
+// HỆ THỐNG TƯỜNG: CANVAS BOISERIE TRỰC TIẾP TRÊN BOXGEOMETRY FACE
+// Material array → chỉ mặt lộ ra ngoài mới có texture
+// TUYỆT ĐỐI KHÔNG Z-FIGHTING: không plane riêng, không 2 object chồng
 // ========================================================
 
-// 1. Tạo texture diện tường Boiserie cổ điển Pháp (Louvre / Orsay)
-function createFrenchWallTexture(theme = 'navy') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
+// Palette màu Louvre
+const C_NAVY    = 0x1a2e45;
+const C_CREAM   = 0xe8dfc8;
+const C_GOLD    = 0xc9a84c;
+const C_GOLD_D  = 0x7a5c1a;
+const C_PLINTH  = 0x0d1a28;
 
-  const isNavy = theme === 'navy';
-  const baseColor = isNavy ? '#142338' : '#eee7dc';
-  const panelBg = isNavy ? '#0f1c2e' : '#e4dcce';
-  const goldPrimary = '#d4af37';
-  const goldLight = '#f8e6a0';
-  const goldDark = '#8c6d1f';
-  const shadowColor = isNavy ? 'rgba(0, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.15)';
-
-  // Màu nền tường chính
-  ctx.fillStyle = baseColor;
-  ctx.fillRect(0, 0, 1024, 1024);
-
-  // Vân chất liệu lụa/vôi nhám mịn bảo tàng
-  ctx.fillStyle = isNavy ? 'rgba(255, 255, 255, 0.015)' : 'rgba(0, 0, 0, 0.018)';
-  for (let i = 0; i < 1024; i += 4) {
-    ctx.fillRect(0, i, 1024, 1.5);
-  }
-
-  // --- A. CORNICHE (Đỉnh trần: y = 0 đến 50) ---
-  ctx.fillStyle = goldDark;
-  ctx.fillRect(0, 0, 1024, 45);
-  ctx.fillStyle = goldLight;
-  ctx.fillRect(0, 42, 1024, 4);
-
-  // Răng cưa phào cổ điển (Dentils)
-  ctx.fillStyle = goldPrimary;
-  for (let x = 10; x < 1024; x += 32) {
-    ctx.fillRect(x, 12, 18, 24);
-    ctx.fillStyle = shadowColor;
-    ctx.fillRect(x + 18, 12, 4, 24);
-    ctx.fillStyle = goldPrimary;
-  }
-
-  // --- B. CIMAISE (Gờ nẹp chỉ phân tầng boiserie: y = 700 đến 725) ---
-  ctx.fillStyle = shadowColor;
-  ctx.fillRect(0, 725, 1024, 8); // Bóng đổ gờ
-  ctx.fillStyle = goldDark;
-  ctx.fillRect(0, 702, 1024, 23);
-  ctx.fillStyle = goldLight;
-  ctx.fillRect(0, 702, 1024, 3);
-  ctx.fillStyle = goldPrimary;
-  ctx.fillRect(0, 709, 1024, 8);
-
-  // Chuỗi hạt cúc ngọc trang trí trên cimaise
-  for (let x = 16; x < 1024; x += 32) {
-    ctx.beginPath();
-    ctx.arc(x, 713, 3, 0, Math.PI * 2);
-    ctx.fillStyle = goldLight;
-    ctx.fill();
-  }
-
-  // --- C. KHUNG TRANG TRÍ MẢNG TƯỜNG TRÊN (Grand Cadre Supérieur: y = 80 đến 670) ---
-  const padX = 48;
-  const topY = 80;
-  const botY = 670;
-  const panelW = 1024 - padX * 2;
-  const panelH = botY - topY;
-
-  ctx.fillStyle = panelBg;
-  ctx.fillRect(padX, topY, panelW, panelH);
-
-  // Viền ngoài mạ vàng đổ bóng
-  ctx.strokeStyle = goldDark;
-  ctx.lineWidth = 10;
-  ctx.strokeRect(padX, topY, panelW, panelH);
-
-  ctx.strokeStyle = goldPrimary;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(padX + 8, topY + 8, panelW - 16, panelH - 16);
-
-  // Khung chỉ mảnh lùi 26px
-  ctx.strokeStyle = isNavy ? 'rgba(212, 175, 55, 0.45)' : 'rgba(165, 130, 40, 0.55)';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(padX + 26, topY + 26, panelW - 52, panelH - 52);
-
-  // Hoa văn góc nhã nhặn (Rocaille corner rosettes)
-  function drawCornerRosette(cx, cy) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.fillStyle = goldPrimary;
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = goldLight;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-  }
-  drawCornerRosette(padX + 26, topY + 26);
-  drawCornerRosette(padX + panelW - 26, topY + 26);
-  drawCornerRosette(padX + 26, topY + panelH - 26);
-  drawCornerRosette(padX + panelW - 26, topY + panelH - 26);
-
-  // --- D. CÁC Ô TƯỜNG DƯỚI (Lambris d'Appui: y = 750 đến 980) ---
-  const lowerTop = 750;
-  const lowerH = 225;
-  const wSub = (panelW - 30) / 2;
-
-  [padX, padX + wSub + 30].forEach((bx) => {
-    ctx.fillStyle = panelBg;
-    ctx.fillRect(bx, lowerTop, wSub, lowerH);
-
-    ctx.strokeStyle = goldDark;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(bx, lowerTop, wSub, lowerH);
-
-    ctx.strokeStyle = goldPrimary;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(bx + 6, lowerTop + 6, wSub - 12, lowerH - 12);
-
-    ctx.strokeStyle = isNavy ? 'rgba(212, 175, 55, 0.35)' : 'rgba(165, 130, 40, 0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(bx + 18, lowerTop + 18, wSub - 36, lowerH - 36);
-  });
-
-  // --- E. CHÂN TƯỜNG GỖ MUN (Plinthe inférieure: y = 990 đến 1024) ---
-  ctx.fillStyle = isNavy ? '#0a101a' : '#281c12';
-  ctx.fillRect(0, 990, 1024, 34);
-  ctx.fillStyle = goldPrimary;
-  ctx.fillRect(0, 988, 1024, 3);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  return texture;
-}
-
-const frenchWallNavyBaseTex = createFrenchWallTexture('navy');
-const frenchWallCreamBaseTex = createFrenchWallTexture('cream');
-
-// 2. Tạo texture khung tranh mạ vàng lá cổ điển kiểu Pháp (Cadre Doré à la Feuille d'Or)
-function createFrenchFrameTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
-  const ctx = canvas.getContext('2d');
-
-  // Nền vàng lá hoàng gia với hiệu ứng vân đổ bóng đa tầng
-  const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
-  grad.addColorStop(0, '#faebaa');
-  grad.addColorStop(0.25, '#d4af37');
-  grad.addColorStop(0.5, '#b08722');
-  grad.addColorStop(0.75, '#e6c65b');
-  grad.addColorStop(1, '#8f6713');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 1024, 1024);
-
-  // Khung ngoài chạm khắc nổi (Outer decorative border)
-  ctx.strokeStyle = '#6e4f0c';
-  ctx.lineWidth = 18;
-  ctx.strokeRect(9, 9, 1006, 1006);
-
-  ctx.strokeStyle = '#fff0ba';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(22, 22, 980, 980);
-
-  // Rãnh hõm mạ vàng (Fluted cove / Gorge)
-  ctx.strokeStyle = 'rgba(75, 50, 10, 0.65)';
-  ctx.lineWidth = 24;
-  ctx.strokeRect(48, 48, 928, 928);
-
-  ctx.strokeStyle = '#ffd700';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(70, 70, 884, 884);
-
-  // Dải hạt ngọc hoàng gia (Rang de perles)
-  ctx.fillStyle = '#fff4c2';
-  for (let i = 95; i <= 929; i += 22) {
-    ctx.beginPath(); ctx.arc(i, 95, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(i, 929, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(95, i, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(929, i, 4.5, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // Hoa văn góc lá acanthus kiểu Pháp (Acanthus leaf corner flourishes)
-  function drawAcanthusCorner(x, y, flipX, flipY) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-
-    ctx.fillStyle = '#fae48c';
-    ctx.strokeStyle = '#78530d';
-    ctx.lineWidth = 3;
-
-    ctx.beginPath();
-    ctx.moveTo(10, 10);
-    ctx.bezierCurveTo(45, 15, 80, 45, 90, 90);
-    ctx.bezierCurveTo(70, 75, 45, 65, 30, 85);
-    ctx.bezierCurveTo(35, 55, 25, 35, 10, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(38, 38, 12, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff2b2';
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  drawAcanthusCorner(20, 20, false, false);
-  drawAcanthusCorner(1004, 20, true, false);
-  drawAcanthusCorner(20, 1004, false, true);
-  drawAcanthusCorner(1004, 1004, true, true);
-
-  // Viền mép trong lòng tranh (Inner gold slip)
-  ctx.strokeStyle = '#5a3d06';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(120, 120, 784, 784);
-
-  ctx.strokeStyle = '#ffeaa7';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(128, 128, 768, 768);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  return tex;
-}
-
-const frenchFrameTex = createFrenchFrameTexture();
-
-// Đồng thau mạ vàng lá cổ điển Pháp
+// Materials dùng cho cửa, ghế, đèn
 const frenchGoldMat = new THREE.MeshStandardMaterial({
-  color: 0xd4af37,
-  roughness: 0.32,
-  metalness: 0.85
+  color: C_GOLD, roughness: 0.28, metalness: 0.90
 });
-
-// Vật liệu sơn trơn dùng cho lintel cửa
-const wallFrenchNavyBaseMat = new THREE.MeshStandardMaterial({
-  color: 0x142338,
-  roughness: 0.75,
-  metalness: 0.1
+const frenchGoldDarkMat = new THREE.MeshStandardMaterial({
+  color: C_GOLD_D, roughness: 0.45, metalness: 0.75
 });
-
-const wallFrenchCreamBaseMat = new THREE.MeshStandardMaterial({
-  color: 0xede6d8,
-  roughness: 0.82,
-  metalness: 0.04
-});
-
-// Gỗ mun sẫm màu
 const darkWoodMat = new THREE.MeshStandardMaterial({
-  color: 0x18120c,
-  roughness: 0.5,
-  metalness: 0.12
+  color: 0x18120c, roughness: 0.5, metalness: 0.12
 });
-
 const ceilingMat = new THREE.MeshStandardMaterial({
-  color: 0xfbf9f5,
-  roughness: 0.95
+  color: 0xfaf7f0, roughness: 0.95
+});
+const plinthMat = new THREE.MeshStandardMaterial({
+  color: C_PLINTH, roughness: 0.50, metalness: 0.15
 });
 
 const buildingGroup = new THREE.Group();
 scene.add(buildingGroup);
 
-const H = 6.0; // Chiều cao trần 6.0m (rộng rãi, hoành tráng)
-const T = 0.45; // Bề dày tường tiêu chuẩn
+const H      = 6.0;   // Chiều cao trần
+const T      = 0.42;  // Bề dày tường
+const RAIL_H = 1.55;  // Cimaise
 
-// SÀN VÀ TRẦN KHÉP KÍN TOÀN BỘ KHU BẢO TÀNG (96m x 80m)
-const fullFloor = new THREE.Mesh(new THREE.PlaneGeometry(96, 80), floorMat);
+// Sàn & Trần
+const parquetTex = createVersaillesParquetTexture();
+parquetTex.repeat.set(28, 28);
+const floorMat = new THREE.MeshStandardMaterial({
+  map: parquetTex, roughness: 0.35, metalness: 0.08
+});
+
+const fullFloor = new THREE.Mesh(new THREE.PlaneGeometry(100, 90), floorMat);
 fullFloor.rotation.x = -Math.PI / 2;
-fullFloor.position.set(0, 0, -8);
+fullFloor.position.set(0, 0, -6);
 buildingGroup.add(fullFloor);
 
-const fullCeiling = new THREE.Mesh(new THREE.PlaneGeometry(96, 80), ceilingMat);
+const fullCeiling = new THREE.Mesh(new THREE.PlaneGeometry(100, 90), ceilingMat);
 fullCeiling.rotation.x = Math.PI / 2;
-fullCeiling.position.set(0, H, -8);
+fullCeiling.position.set(0, H, -6);
 buildingGroup.add(fullCeiling);
 
-// HÀM XÂY TƯỜNG HỘP 3D VỚI PHÀO CHỈ BOISERIE BẢO TÀNG PHÁP
-function addSolidWall(x, y, z, w, h, d, theme = 'cream') {
-  let mat;
-  if (h < H * 0.7) {
-    // Đoạn tường nhỏ phía trên cửa: dùng vật liệu trơn đồng màu
-    mat = theme === 'navy' ? wallFrenchNavyBaseMat : wallFrenchCreamBaseMat;
-  } else {
-    // Tường chính: phủ chất liệu Boiserie Pháp với nhịp ô chuẩn
-    const isAlongX = w > d;
-    const wallLen = isAlongX ? w : d;
-    const bayCount = Math.max(1, Math.round(wallLen / 4.0));
+// ================================================================
+// HÀM VẼ CANVAS BOISERIE (DUY NHẤT 1 KIỂU: KEM VIỀN VÀNG LOUVRE)
+// ================================================================
+function createBoiserieTex(wallLen, wallH) {
+  const PX_PER_M = 240;
+  const cW = Math.min(4096, Math.max(64, Math.round(wallLen * PX_PER_M)));
+  const cH = Math.min(2048, Math.max(64, Math.round(wallH   * PX_PER_M)));
 
-    const baseTex = theme === 'navy' ? frenchWallNavyBaseTex : frenchWallCreamBaseTex;
-    const wallTex = baseTex.clone();
-    wallTex.repeat.set(bayCount, 1);
-    wallTex.wrapS = THREE.RepeatWrapping;
-    wallTex.wrapT = THREE.RepeatWrapping;
-    wallTex.needsUpdate = true;
+  const canvas = document.createElement('canvas');
+  canvas.width  = cW;
+  canvas.height = cH;
+  const ctx = canvas.getContext('2d');
 
-    mat = new THREE.MeshStandardMaterial({
-      map: wallTex,
-      roughness: 0.72,
-      metalness: 0.12
-    });
+  // Palette đồng nhất kem viền vàng
+  const BG     = '#e8dfc8';
+  const PANEL  = '#dfd4b8';
+  const GOLD   = '#c9a84c';
+  const GOLD_D = '#7a5c1a';
+  const GOLD_L = '#e8c96a';
+  const PLI    = '#1a2e45';  // chân tường navy sẫm
+
+  // Tỷ lệ pixel
+  const railY   = Math.round((1 - RAIL_H / wallH) * cH);
+  const plinthH = Math.round(0.22  / wallH * cH);
+  const cornH   = Math.round(0.20  / wallH * cH);
+  const lw      = Math.max(2, Math.round(cW / wallLen * 0.022));
+
+  // ── Nền kem ──
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, cW, cH);
+
+  // ── Corniche vàng (đỉnh) ──
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, 0, cW, cornH);
+  ctx.fillStyle = GOLD_L;
+  ctx.fillRect(0, cornH, cW, lw);
+  ctx.fillStyle = GOLD_D;
+  ctx.fillRect(0, cornH + lw, cW, Math.max(1, Math.round(lw * 0.5)));
+
+  // Dentil dưới corniche
+  const dStep = Math.max(4, Math.round(cW / wallLen * 0.28));
+  const dW    = Math.max(2, Math.round(dStep * 0.5));
+  const dH    = Math.round(cornH * 0.4);
+  ctx.fillStyle = GOLD_D;
+  for (let dx = 0; dx < cW; dx += dStep) {
+    ctx.fillRect(dx, cornH - dH, dW, dH);
   }
 
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  mesh.position.set(x, y, z);
-  buildingGroup.add(mesh);
-  return mesh;
+  // ── Plinthe (chân tường) ──
+  ctx.fillStyle = PLI;
+  ctx.fillRect(0, cH - plinthH, cW, plinthH);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, cH - plinthH - lw * 2, cW, lw * 2);
+  ctx.fillStyle = GOLD_L;
+  ctx.fillRect(0, cH - plinthH - lw * 3, cW, lw);
+
+  // ── Cimaise (thanh ngang) ──
+  const cimH = Math.round(lw * 3);
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, railY - cimH, cW, cimH);
+  ctx.fillStyle = GOLD_L;
+  ctx.fillRect(0, railY - cimH - lw, cW, lw);
+  ctx.fillStyle = GOLD_D;
+  ctx.fillRect(0, railY, cW, lw);
+
+  // ── Cadres (ô trang trí tường) ──
+  const bayCount = Math.max(1, Math.round(wallLen / 3.0));
+  const bayPx    = cW / bayCount;
+  const PAD      = Math.round(bayPx * 0.08);
+
+  function drawFrame(x, y, fw, fh) {
+    if (fw < 10 || fh < 10) return;
+    ctx.fillStyle = PANEL;
+    ctx.fillRect(x + lw * 2, y + lw * 2, fw - lw * 4, fh - lw * 4);
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = lw * 2;
+    ctx.strokeRect(x + lw, y + lw, fw - lw * 2, fh - lw * 2);
+    ctx.strokeStyle = GOLD_D;
+    ctx.lineWidth = lw * 0.8;
+    const p = lw * 3;
+    ctx.strokeRect(x + p, y + p, fw - p * 2, fh - p * 2);
+    ctx.strokeStyle = GOLD_L;
+    ctx.lineWidth = lw * 0.4;
+    const p2 = lw * 1.5;
+    ctx.strokeRect(x + p2, y + p2, fw - p2 * 2, fh - p2 * 2);
+  }
+
+  for (let bi = 0; bi < bayCount; bi++) {
+    const bx = Math.round(bi * bayPx);
+
+    if (bi > 0) {
+      ctx.fillStyle = GOLD;
+      ctx.fillRect(bx - lw, cornH + lw * 2, lw * 2, cH - cornH - plinthH - lw * 4);
+    }
+
+    // Ô trên (Grand Cadre)
+    const uTop = cornH + PAD;
+    const uBot = railY - cimH - PAD;
+    if (uBot > uTop) drawFrame(bx + PAD, uTop, bayPx - PAD * 2, uBot - uTop);
+
+    // Ô dưới (Lambris)
+    const lTop = railY + lw + PAD;
+    const lBot = cH - plinthH - lw * 3 - PAD;
+    const lh   = lBot - lTop;
+    if (lh > 10) {
+      if (bayPx > cW / 5 && lh > 20) {
+        const half = (bayPx - PAD * 3) / 2;
+        drawFrame(bx + PAD,            lTop, half, lh);
+        drawFrame(bx + PAD * 2 + half, lTop, half, lh);
+      } else {
+        drawFrame(bx + PAD, lTop, bayPx - PAD * 2, lh);
+      }
+    }
+  }
+
+  // Viền ngoài cùng trái/phải
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, cornH, lw * 2, cH - cornH - plinthH);
+  ctx.fillRect(cW - lw * 2, cornH, lw * 2, cH - cornH - plinthH);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.minFilter  = THREE.LinearMipmapLinearFilter;
+  tex.magFilter  = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  return tex;
 }
 
-// HÀM TẠO CỬA VÒM VÀNG ĐỒNG KHÔNG GLITCH (VỪA KHÍT LÒNG CỬA)
+// Cache theo "wallLen_wallH"
+const _boisCache = {};
+function getBoiserieMat(wallLen, wallH) {
+  const key = `${Math.round(wallLen * 10)}_${Math.round(wallH * 10)}`;
+  if (!_boisCache[key]) {
+    _boisCache[key] = new THREE.MeshStandardMaterial({
+      map: createBoiserieTex(wallLen, wallH),
+      roughness: 0.82,
+      metalness: 0.0
+    });
+  }
+  return _boisCache[key];
+}
+
+const creamBaseMat = new THREE.MeshStandardMaterial({
+  color: C_CREAM, roughness: 0.85, metalness: 0.02
+});
+
+// ================================================================
+// HÀM TƯỜNG CHÍNH — Phủ boiserie kem viền vàng lên cả 4 mặt đứng
+// BoxGeometry face order: [+x=0, -x=1, +y=2, -y=3, +z=4, -z=5]
+// ================================================================
+function addSolidWall(x, y, z, w, h, d) {
+  if (h < H * 0.75) {
+    // Lintel trên cửa
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), creamBaseMat);
+    wall.position.set(x, y, z);
+    buildingGroup.add(wall);
+    return wall;
+  }
+
+  const matX = getBoiserieMat(d, h);
+  const matZ = getBoiserieMat(w, h);
+  const mats = [matX, matX, creamBaseMat, creamBaseMat, matZ, matZ];
+
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats);
+  wall.position.set(x, y, z);
+  buildingGroup.add(wall);
+  return wall;
+}
+
+// HÀM TẠO CỬA VÒM VÀNG ĐỒNG (VỪA KHÍT LÒNG CỬA, KHÔNG GLITCH)
 function addPortalTrim(x, z, rotY = 0, width = 4.0, height = 4.2) {
   const trimGroup = new THREE.Group();
   trimGroup.position.set(x, 0, z);
   trimGroup.rotation.y = rotY;
 
-  // Khung nẹp âm trong lòng cửa, lùi nhẹ 0.01m so với mặt tường để không bao giờ bị Z-fighting
-  const jambDepth = T - 0.02;
-  const jambThickness = 0.14;
+  const jambDepth = T - 0.03;
+  const jambThickness = 0.16;
 
+  // Trụ cột vàng hai bên
   const left = new THREE.Mesh(new THREE.BoxGeometry(jambThickness, height, jambDepth), frenchGoldMat);
   left.position.set(-width / 2 + jambThickness / 2, height / 2, 0);
   trimGroup.add(left);
@@ -638,9 +534,20 @@ function addPortalTrim(x, z, rotY = 0, width = 4.0, height = 4.2) {
   right.position.set(width / 2 - jambThickness / 2, height / 2, 0);
   trimGroup.add(right);
 
-  const top = new THREE.Mesh(new THREE.BoxGeometry(width - jambThickness * 2, jambThickness, jambDepth), frenchGoldMat);
-  top.position.set(0, height - jambThickness / 2, 0);
-  trimGroup.add(top);
+  // Thanh ngang trên cửa
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(width, jambThickness, jambDepth), frenchGoldMat);
+  topBar.position.set(0, height - jambThickness / 2, 0);
+  trimGroup.add(topBar);
+
+  // Nẹp sẫm viền bên trong cửa
+  const innerThick = 0.05;
+  const iLeft = new THREE.Mesh(new THREE.BoxGeometry(innerThick, height - jambThickness, jambDepth * 0.6), frenchGoldDarkMat);
+  iLeft.position.set(-width / 2 + jambThickness + innerThick / 2, (height - jambThickness) / 2, 0);
+  trimGroup.add(iLeft);
+
+  const iRight = iLeft.clone();
+  iRight.position.x = width / 2 - jambThickness - innerThick / 2;
+  trimGroup.add(iRight);
 
   buildingGroup.add(trimGroup);
 }
@@ -711,80 +618,59 @@ addFrenchBench(-28, 12, Math.PI / 2);  // Ghế Phòng 4
 addFrenchBench(-28, -12, Math.PI / 2); // Ghế Phòng 5
 
 // ========================================================
-// 4. KIẾN TRÚC: SẢNH CHÍNH & 5 GIAN PHÒNG RIÊNG LỚN (ĐI VÀO QUA CỬA)
+// 4. KIẾN TRÚC: SẢNH CHÍNH & 5 GIAN PHÒNG RIÊNG LỚN (ĐỒNG BỘ TƯỜNG KEM VIỀN VÀNG)
 // ========================================================
 
 // --- A. SẢNH CHÍNH (GRAND SALON D'HONNEUR: X [-14, 14], Z [-12, 12]) ---
-// 1. Tường Nam Sảnh (Z = 12, kín 28m, Boiserie Navy Hoàng gia, treo 2 bảng)
-addSolidWall(0, H / 2, 12, 28, H, T, 'navy');
+addSolidWall(0, H / 2, 12, 28, H, T);     // Tường Nam
+addSolidWall(-8, H / 2, -12, 12, H, T);  // Tường Bắc-Trái
+addSolidWall(0, 5.1, -12, 4.0, 1.8, T);  // Lintel trên cửa 1
+addSolidWall(8, H / 2, -12, 12, H, T);   // Tường Bắc-Phải
 
-// 2. Tường Bắc Sảnh (Z = -12): CỬA VÀO PHÒNG 1 tại X [-2, 2]
-addSolidWall(-8, H / 2, -12, 12, H, T, 'cream'); // Mảng trái X [-14, -2]
-addSolidWall(0, 5.1, -12, 4.0, 1.8, T, 'cream');  // Tường trên cửa
-addSolidWall(8, H / 2, -12, 12, H, T, 'cream');  // Mảng phải X [2, 14]
+// Trục tường Đông (x = 14): nối tiếp khít từ Z = -38 đến Z = +23, KHÔNG chồng lấn
+addSolidWall(14, H / 2, -25, T, H, 26);     // Z [-38, -12]: Tường Đông P1 & vách Tây-Bắc P2
+addSolidWall(14, H / 2, -10.25, T, H, 3.5); // Z [-12, -8.5]: Tường Đông-Bắc Sảnh
+addSolidWall(14, 5.1, -6.5, T, 1.8, 4.0);   // Z [-8.5, -4.5]: Lintel cửa 2
+addSolidWall(14, H / 2, 0, T, H, 9.0);      // Z [-4.5, +4.5]: Tường Đông giữa (ngăn Sảnh với P2 & P3)
+addSolidWall(14, 5.1, 6.5, T, 1.8, 4.0);    // Z [+4.5, +8.5]: Lintel cửa 3
+addSolidWall(14, H / 2, 15.75, T, H, 14.5); // Z [+8.5, +23]: Tường Đông-Nam Sảnh & vách Tây P3
+
+// Trục tường Tây (x = -14): nối tiếp khít từ Z = -38 đến Z = +23, KHÔNG chồng lấn
+addSolidWall(-14, H / 2, -25, T, H, 26);     // Z [-38, -12]: Tường Tây P1 & vách Đông-Bắc P5
+addSolidWall(-14, H / 2, -10.25, T, H, 3.5); // Z [-12, -8.5]: Tường Tây-Bắc Sảnh
+addSolidWall(-14, 5.1, -6.5, T, 1.8, 4.0);   // Z [-8.5, -4.5]: Lintel cửa 5
+addSolidWall(-14, H / 2, 0, T, H, 9.0);      // Z [-4.5, +4.5]: Tường Tây giữa (ngăn Sảnh với P4 & P5)
+addSolidWall(-14, 5.1, 6.5, T, 1.8, 4.0);    // Z [+4.5, +8.5]: Lintel cửa 4
+addSolidWall(-14, H / 2, 15.75, T, H, 14.5); // Z [+8.5, +23]: Tường Tây-Nam Sảnh & vách Đông P4
+
 addPortalTrim(0, -12, 0, 4.0, 4.2);
-
-// 3. Tường Đông Sảnh (X = 14):
-// - CỬA VÀO PHÒNG 2 tại Z [-8.5, -4.5] (rộng 4.0m)
-// - CỬA VÀO PHÒNG 3 tại Z [4.5, 8.5] (rộng 4.0m)
-addSolidWall(14, H / 2, -10.25, T, H, 3.5, 'cream'); // Mảng Bắc Z [-12, -8.5]
-addSolidWall(14, 5.1, -6.5, T, 1.8, 4.0, 'cream');   // Trên Cửa 2
-addSolidWall(14, H / 2, 0, T, H, 9.0, 'cream');       // Mảng giữa Z [-4.5, 4.5]
-addSolidWall(14, 5.1, 6.5, T, 1.8, 4.0, 'cream');    // Trên Cửa 3
-addSolidWall(14, H / 2, 10.25, T, H, 3.5, 'cream');  // Mảng Nam Z [8.5, 12]
 addPortalTrim(14, -6.5, Math.PI / 2, 4.0, 4.2);
 addPortalTrim(14, 6.5, Math.PI / 2, 4.0, 4.2);
-
-// 4. Tường Tây Sảnh (X = -14):
-// - CỬA VÀO PHÒNG 5 tại Z [-8.5, -4.5] (rộng 4.0m)
-// - CỬA VÀO PHÒNG 4 tại Z [4.5, 8.5] (rộng 4.0m)
-addSolidWall(-14, H / 2, -10.25, T, H, 3.5, 'cream'); // Mảng Bắc Z [-12, -8.5]
-addSolidWall(-14, 5.1, -6.5, T, 1.8, 4.0, 'cream');   // Trên Cửa 5
-addSolidWall(-14, H / 2, 0, T, H, 9.0, 'cream');       // Mảng giữa Z [-4.5, 4.5]
-addSolidWall(-14, 5.1, 6.5, T, 1.8, 4.0, 'cream');    // Trên Cửa 4
-addSolidWall(-14, H / 2, 10.25, T, H, 3.5, 'cream');  // Mảng Nam Z [8.5, 12]
 addPortalTrim(-14, -6.5, Math.PI / 2, 4.0, 4.2);
 addPortalTrim(-14, 6.5, Math.PI / 2, 4.0, 4.2);
 
-// --- B. 5 CĂN PHÒNG RIÊNG BIỆT RỘNG LỚN (LES GRANDES SALLES) ---
+// --- B. PHÒNG 1: TRÍ TUỆ NHÂN TẠO (X [-14,14], Z [-38,-12]) ---
+addSolidWall(0, H / 2, -38, 28, H, T);   // Tường Bắc-Chính
 
-// 1. PHÒNG 1: TRÍ TUỆ NHÂN TẠO & SIÊU MÁY TÍNH (X [-14, 14], Z [-38, -12] -> Rộng 28m x Dài 26m)
-// Cửa vào tại Z = -12 thông thẳng từ Sảnh Chính
-addSolidWall(0, H / 2, -38, 28, H, T, 'navy');  // Tường Bắc (triển lãm chính)
-addSolidWall(-14, H / 2, -25, T, H, 26, 'navy');// Tường Tây (triển lãm)
-addSolidWall(14, H / 2, -25, T, H, 26, 'cream'); // Tường Đông
+// --- C. PHÒNG 2: VŨ TRỤ (X [14,42], Z [-23,-1]) ---
+addSolidWall(28, H / 2, -23, 28, H, T);  // Tường Bắc P2
+addSolidWall(42, H / 2, -12, T, H, 22);  // Tường Đông-Chính P2
+addSolidWall(28, H / 2, -1, 28, H, T);   // Tường Nam P2
 
-// 2. PHÒNG 2: VŨ TRỤ & THIÊN VĂN HỌC (X [14, 42], Z [-23, -1] -> Rộng 28m x Dài 22m)
-// Cửa vào tại X = 14, Z [-8.5, -4.5] thông thẳng từ Sảnh Chính
-addSolidWall(14, H / 2, -17.5, T, H, 11, 'cream'); // Vách Tây phía Bắc
-addSolidWall(14, H / 2, -2.75, T, H, 3.5, 'cream'); // Vách Tây phía Nam
-addSolidWall(28, H / 2, -23, 28, H, T, 'cream');   // Tường Bắc
-addSolidWall(42, H / 2, -12, T, H, 22, 'navy');    // Tường Đông (triển lãm)
-addSolidWall(28, H / 2, -1, 28, H, T, 'cream');    // Tường Nam
+// --- D. PHÒNG 3: ROBOT HỌC (X [14,42], Z [1,23]) ---
+addSolidWall(28, H / 2, 1, 28, H, T);    // Tường Bắc P3
+addSolidWall(42, H / 2, 12, T, H, 22);   // Tường Đông-Chính P3
+addSolidWall(28, H / 2, 23, 28, H, T);   // Tường Nam P3
 
-// 3. PHÒNG 3: ROBOT HỌC & ĐIỀU KHIỂN HỌC (X [14, 42], Z [1, 23] -> Rộng 28m x Dài 22m)
-// Cửa vào tại X = 14, Z [4.5, 8.5] thông thẳng từ Sảnh Chính
-addSolidWall(14, H / 2, 2.75, T, H, 3.5, 'cream');  // Vách Tây phía Bắc
-addSolidWall(14, H / 2, 15.75, T, H, 14.5, 'cream');// Vách Tây phía Nam
-addSolidWall(28, H / 2, 1, 28, H, T, 'cream');     // Tường Bắc
-addSolidWall(42, H / 2, 12, T, H, 22, 'navy');     // Tường Đông (triển lãm)
-addSolidWall(28, H / 2, 23, 28, H, T, 'cream');    // Tường Nam
+// --- E. PHÒNG 4: CÔNG NGHỆ SINH HỌC (X [-42,-14], Z [1,23]) ---
+addSolidWall(-28, H / 2, 1, 28, H, T);   // Tường Bắc P4
+addSolidWall(-42, H / 2, 12, T, H, 22);  // Tường Tây-Chính P4
+addSolidWall(-28, H / 2, 23, 28, H, T);  // Tường Nam P4
 
-// 4. PHÒNG 4: CÔNG NGHỆ SINH HỌC & Y TẾ (X [-42, -14], Z [1, 23] -> Rộng 28m x Dài 22m)
-// Cửa vào tại X = -14, Z [4.5, 8.5] thông thẳng từ Sảnh Chính
-addSolidWall(-14, H / 2, 2.75, T, H, 3.5, 'cream');  // Vách Đông phía Bắc
-addSolidWall(-14, H / 2, 15.75, T, H, 14.5, 'cream');// Vách Đông phía Nam
-addSolidWall(-28, H / 2, 1, 28, H, T, 'cream');     // Tường Bắc
-addSolidWall(-42, H / 2, 12, T, H, 22, 'navy');     // Tường Tây (triển lãm)
-addSolidWall(-28, H / 2, 23, 28, H, T, 'cream');    // Tường Nam
-
-// 5. PHÒNG 5: NĂNG LƯỢNG XANH & LƯỢNG TỬ (X [-42, -14], Z [-23, -1] -> Rộng 28m x Dài 22m)
-// Cửa vào tại X = -14, Z [-8.5, -4.5] thông thẳng từ Sảnh Chính
-addSolidWall(-14, H / 2, -17.5, T, H, 11, 'cream'); // Vách Đông phía Bắc
-addSolidWall(-14, H / 2, -2.75, T, H, 3.5, 'cream'); // Vách Đông phía Nam
-addSolidWall(-28, H / 2, -23, 28, H, T, 'cream');   // Tường Bắc
-addSolidWall(-42, H / 2, -12, T, H, 22, 'navy');    // Tường Tây (triển lãm)
-addSolidWall(-28, H / 2, -1, 28, H, T, 'cream');    // Tường Nam
+// --- F. PHÒNG 5: NĂNG LƯỢNG & LƯỢNG TỬ (X [-42,-14], Z [-23,-1]) ---
+addSolidWall(-28, H / 2, -23, 28, H, T); // Tường Bắc P5
+addSolidWall(-42, H / 2, -12, T, H, 22); // Tường Tây-Chính P5
+addSolidWall(-28, H / 2, -1, 28, H, T);  // Tường Nam P5
 
 // ========================================================
 // 5. BIỂN HIỆU ĐỒNG THAU CHỈ DẪN TRÊN CÁC CỔNG VÒM TỪ SẢNH
@@ -1004,14 +890,8 @@ function spawnBoard(boardData) {
   group.add(backBorder);
 
   // 2. KHUNG TRANH PHÁP MẠ VÀNG LÁ CỔ ĐIỂN (Le Grand Cadre Doré à la Feuille)
-  // Khung với texture chạm khắc lá acanthus, dải ngọc và đường gờ rãnh
   const frameGeo = new THREE.BoxGeometry(1.72, 1.82, 0.07);
-  const frameMat = new THREE.MeshStandardMaterial({
-    map: frenchFrameTex,
-    roughness: 0.28,
-    metalness: 0.86
-  });
-  const imgFrame = new THREE.Mesh(frameGeo, frameMat);
+  const imgFrame = new THREE.Mesh(frameGeo, frenchGoldMat);
   imgFrame.position.set(-0.96, 0, 0.065);
   group.add(imgFrame);
 
@@ -1087,6 +967,7 @@ const crosshair = document.getElementById('crosshair');
 
 let isModalOpen = false;
 let isAdmin = false;
+let silentUnlock = false; // Dùng Alt để thoát con trỏ im lặng (không hiện start screen)
 
 const keys = {};
 function resetAllKeys() {
@@ -1100,6 +981,15 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (isModalOpen) {
       closeModal();
+      e.preventDefault();
+    }
+  }
+
+  // Control + Y (Mac): thoát con trỏ im lặng (không hiện start-screen overlay)
+  if (e.ctrlKey && e.code === 'KeyY') {
+    if (controls.isLocked) {
+      silentUnlock = true;
+      controls.unlock();
       e.preventDefault();
     }
   }
@@ -1119,13 +1009,17 @@ controls.addEventListener('lock', () => {
 
 controls.addEventListener('unlock', () => {
   resetAllKeys();
+  if (silentUnlock) {
+    silentUnlock = false; // Chế độ im lặng: KHÔNG hiện start-screen
+    return;
+  }
   if (!isModalOpen) {
     startScreen.style.display = 'flex';
   }
 });
 
 startScreen.addEventListener('click', (e) => {
-  if (e.target.closest('#hud-top-left') || e.target.closest('#hud-top-right')) return;
+  if (e.target.closest('#hud-panel') || e.target.closest('#hud-pill-btn') || e.target.closest('#hud-top-right')) return;
   try {
     controls.lock();
   } catch (err) {
@@ -1136,7 +1030,8 @@ startScreen.addEventListener('click', (e) => {
 window.addEventListener('click', (e) => {
   if (
     e.target.closest('#modal') ||
-    e.target.closest('#hud-top-left') ||
+    e.target.closest('#hud-panel') ||
+    e.target.closest('#hud-pill-btn') ||
     e.target.closest('#hud-top-right') ||
     e.target.closest('button') ||
     e.target.closest('input') ||
