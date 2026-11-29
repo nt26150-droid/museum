@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bảo Tàng Khoa Học & Công Nghệ 3D</title>
+  <style>
+    :root {
+      --primary: #3b82f6;
+      --primary-light: #60a5fa;
+      --accent-gold: #f59e0b;
+      --navy: #132238;
+      --navy-light: #1b2f4c;
+      --bg-panel: rgba(19, 34, 56, 0.94);
+      --text: #f8fafc;
+      --text-dim: #94a3b8;
+      --border: rgba(255, 255, 255, 0.16);
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #0b1320;
+      color: var(--text);
+      user-select: none;
+    }
+
+    /* Tâm ngắm hiện đại */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.9);
+      border: 1.5px solid rgba(19, 34, 56, 0.8);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 60;
+      transition: transform 0.15s, background-color 0.15s, border-color 0.15s;
+    }
+    #crosshair.hovered {
+      transform: translate(-50%, -50%) scale(2.2);
+      background: var(--primary-light);
+      border-color: #fff;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.8);
+    }
+
+    /* HUD Góc trên bên trái: Vị trí & Thanh chọn nhanh */
+    #hud-top-left {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .glass-card {
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 18px;
+      box-shadow: 0 8px 32px rgba(11, 19, 32, 0.5);
+    }
+
+    .room-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .room-badge span.accent {
+      color: var(--primary-light);
+    }
+
+    .guide-text {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-top: 5px;
+      line-height: 1.4;
+    }
+
+    /* Thanh chọn nhanh 6 không gian */
+    .teleport-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      max-width: 520px;
+    }
+    .tp-btn {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .tp-btn:hover {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .tp-btn.active {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      border-color: #93c5fd;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.4);
+    }
+
+    /* HUD Góc trên bên phải: Chế độ Admin */
+    #hud-top-right {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-end;
+      pointer-events: auto;
+    }
+
+    .admin-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .switch-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 26px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #334155;
+      transition: 0.3s;
+      border-radius: 26px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 2px;
+      background-color: white;
+      transition: 0.3s;
+      border-radius: 50%;
+    }
+    input:checked + .slider {
+      background-color: var(--primary);
+    }
+    input:checked + .slider:before {
+      transform: translateX(22px);
+    }
+
+    .admin-btn {
+      padding: 7px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .admin-btn:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .admin-btn.primary {
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      border-color: var(--primary);
+    }
+    .admin-btn.primary:hover {
+      background: var(--primary-light);
+    }
+
+    .admin-tools {
+      display: none;
+      gap: 8px;
+    }
+    .admin-tools.active {
+      display: flex;
+    }
+
+    /* Màn hình tạm dừng / Tiếp tục tham quan */
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 19, 32, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: opacity 0.2s;
+    }
+    .start-card {
+      background: rgba(19, 34, 56, 0.96);
+      border: 1.5px solid var(--primary-light);
+      border-radius: 20px;
+      padding: 32px 48px;
+      text-align: center;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+      max-width: 520px;
+      pointer-events: auto;
+    }
+    .start-card h1 {
+      font-size: 30px;
+      color: #fff;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      font-weight: 800;
+    }
+    .start-card p {
+      font-size: 14px;
+      color: var(--text-dim);
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+    .start-pill {
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 32px;
+      border-radius: 30px;
+      font-size: 15px;
+      font-weight: 700;
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+      display: inline-block;
+      transition: transform 0.2s, background-color 0.2s;
+    }
+    .start-pill:hover {
+      transform: scale(1.05);
+      background: var(--primary-light);
+    }
+
+    /* Modal Chi Tiết / Sửa Bảng Thông Tin (z-index 200) */
+    #modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 19, 32, 0.88);
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 20px;
+      backdrop-filter: blur(8px);
+    }
+    .modal-box {
+      background: #132238;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 16px;
+      max-width: 960px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      display: flex;
+      gap: 28px;
+      padding: 28px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+      position: relative;
+    }
+
+    .modal-img-col {
+      flex: 1.1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #0b1320;
+      border-radius: 12px;
+      padding: 16px;
+      border: 1px solid #1e3352;
+    }
+    .modal-img-col img {
+      max-width: 100%;
+      max-height: 55vh;
+      object-fit: contain;
+      border-radius: 8px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+      border: 2px solid #29446d;
+    }
+
+    .modal-info-col {
+      flex: 1.2;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-room-tag {
+      font-size: 13px;
+      color: var(--primary-light);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .modal-title-view {
+      font-size: 26px;
+      color: #fff;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .modal-desc-view {
+      font-size: 15px;
+      color: #cbd5e1;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      max-height: 42vh;
+      padding-right: 8px;
+    }
+
+    /* Form chỉnh sửa của Admin */
+    .admin-edit-form {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .admin-edit-form.active {
+      display: flex;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-group label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    input[type="text"], textarea, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #29446d;
+      background: #0b1320;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-save { background: var(--primary); color: #fff; }
+    .btn-save:hover { background: var(--primary-light); }
+    .btn-delete { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .btn-delete:hover { background: var(--danger); color: #fff; }
+    .btn-close { background: #334155; color: #fff; margin-left: auto; }
+    .btn-close:hover { background: #475569; }
+
+    /* Toast thông báo */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--bg-panel);
+      border: 1px solid var(--primary);
+      color: #fff;
+      padding: 12px 24px;
+      border-radius: 30px;
+      font-size: 14px;
+      font-weight: 600;
+      z-index: 300;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    @media (max-width: 768px) {
+      .modal-box { flex-direction: column; }
+      .modal-img-col img { max-height: 35vh; }
+      #hud-top-right { top: auto; bottom: 16px; right: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="crosshair"></div>
+
+  <!-- HUD Góc trên bên trái -->
+  <div id="hud-top-left">
+    <div class="glass-card">
+      <div class="room-badge">
+        <span>🔬 Không gian:</span>
+        <span class="accent" id="current-room-text">Sảnh Chính (Trung Tâm Khoa Học)</span>
+      </div>
+      <div class="guide-text">
+        Phím <b>W, A, S, D</b> (hoặc mũi tên) để đi lại • Chuột để quay nhìn • Nhấp vào bảng để xem chi tiết
+      </div>
+    </div>
+
+    <!-- Thanh chuyển nhanh 6 không gian -->
+    <div class="glass-card">
+      <div style="font-size: 11px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600;">
+        CHUYỂN NHANH ĐẾN GIAN TRIỂN LÃM:
+      </div>
+      <div class="teleport-bar">
+        <button class="tp-btn active" data-room="lobby">Sảnh Chính</button>
+        <button class="tp-btn" data-room="1">P1: Trí Tuệ Nhân Tạo</button>
+        <button class="tp-btn" data-room="2">P2: Vũ Trụ & Thiên Văn</button>
+        <button class="tp-btn" data-room="3">P3: Robot & Tự Động</button>
+        <button class="tp-btn" data-room="4">P4: Công Nghệ Sinh Học</button>
+        <button class="tp-btn" data-room="5">P5: Năng Lượng & Lượng Tử</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD Góc trên bên phải -->
+  <div id="hud-top-right">
+    <div class="glass-card admin-bar">
+      <label class="switch-wrap" title="Bật để chỉnh sửa bảng thông tin và ảnh">
+        <span style="font-size: 14px; font-weight: 700; color: #fff;">🛡️ Quản trị Admin:</span>
+        <div class="switch">
+          <input type="checkbox" id="admin-toggle" />
+          <span class="slider"></span>
+        </div>
+      </label>
+    </div>
+
+    <div class="glass-card admin-tools" id="admin-tools">
+      <button class="admin-btn primary" id="add-board-btn" title="Thêm bảng trưng bày mới vào phòng hiện tại">
+        ➕ Thêm bảng mới
+      </button>
+      <button class="admin-btn" id="export-btn" title="Tải file JSON lưu trữ về máy tính">
+        📥 Xuất dữ liệu
+      </button>
+      <button class="admin-btn" id="import-btn-trigger" title="Nhập file JSON đã lưu">
+        📤 Nhập dữ liệu
+      </button>
+      <input type="file" id="import-file" accept=".json" style="display: none;" />
+      <button class="admin-btn" id="reset-default-btn" title="Khôi phục lại nội dung mẫu ban đầu">
+        🔄 Khôi phục gốc
+      </button>
+    </div>
+  </div>
+
+  <!-- Màn hình tạm dừng / Tiếp tục tham quan -->
+  <div id="start-screen">
+    <div class="start-card">
+      <h1>Bảo Tàng Khoa Học & Công Nghệ</h1>
+      <p>Không gian triển lãm tương tác hiện đại với 5 chuyên đề công nghệ tương lai.<br>Nhấp vào bên dưới để tiếp tục trải nghiệm.</p>
+      <div class="start-pill">Nhấp vào đây để tiếp tục đi lại</div>
+    </div>
+  </div>
+
+  <!-- Modal Chi Tiết / Sửa Bảng Thông Tin -->
+  <div id="modal">
+    <div class="modal-box">
+      <div class="modal-img-col">
+        <img id="modal-img" src="" alt="Hình ảnh tác phẩm" />
+        <div id="admin-img-upload-wrap" style="display: none; width: 100%; margin-top: 14px;">
+          <label style="font-size: 12px; color: #94a3b8; margin-bottom: 4px; display: block; font-weight: 600;">Tải ảnh mới từ máy tính:</label>
+          <input type="file" id="edit-img-file" accept="image/*" style="font-size: 12px; color: #ccc;" />
+          <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Hoặc dán URL ảnh trực tiếp ở cột bên phải.</div>
+        </div>
+      </div>
+
+      <div class="modal-info-col">
+        <div id="view-mode-content">
+          <div class="modal-room-tag" id="modal-room-tag">SẢNH CHÍNH</div>
+          <h2 class="modal-title-view" id="modal-title-view">Tiêu đề tác phẩm</h2>
+          <div class="modal-desc-view" id="modal-desc-view">Nội dung chi tiết...</div>
+        </div>
+
+        <div class="admin-edit-form" id="admin-edit-form">
+          <div class="modal-room-tag">🛠️ CHẾ ĐỘ QUẢN TRỊ VIÊN</div>
+          
+          <div class="form-group">
+            <label>Thuộc Không Gian:</label>
+            <select id="edit-room-select">
+              <option value="lobby">Sảnh Chính (Đại Sảnh Trung Tâm)</option>
+              <option value="1">Phòng 1: Trí Tuệ Nhân Tạo & Dữ Liệu</option>
+              <option value="2">Phòng 2: Hàng Không Vũ Trụ & Thiên Văn</option>
+              <option value="3">Phòng 3: Robot Học & Tự Động Hóa</option>
+              <option value="4">Phòng 4: Công Nghệ Sinh Học & Y Tế Tương Lai</option>
+              <option value="5">Phòng 5: Năng Lượng Xanh & Lượng Tử</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Tiêu đề bảng thông tin:</label>
+            <input type="text" id="edit-title-input" placeholder="Nhập tiêu đề công nghệ / đề tài..." />
+          </div>
+
+          <div class="form-group">
+            <label>Đường dẫn hình ảnh (URL):</label>
+            <input type="text" id="edit-img-url" placeholder="https://images.unsplash.com/... hoặc chọn file bên trái" />
+          </div>
+
+          <div class="form-group">
+            <label>Nội dung thuyết minh / Text chi tiết:</label>
+            <textarea id="edit-desc-input" rows="7" placeholder="Nhập mô tả nguyên lý khoa học, ứng dụng, đột phá công nghệ..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn btn-save" id="save-btn" style="display: none;">💾 Lưu thay đổi</button>
+          <button class="btn btn-delete" id="delete-btn" style="display: none;">🗑️ Xóa bảng</button>
+          <button class="btn btn-close" id="close-btn">Đóng (ESC)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">Đã lưu thành công!</div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
