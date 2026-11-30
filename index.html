@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bảo Tàng Khoa Học & Công Nghệ 3D</title>
+  <title>Science &amp; Technology Museum 3D</title>
   <style>
     :root {
       --primary: #3b82f6;
@@ -423,7 +423,7 @@
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
-    input[type="text"], textarea, select {
+    input[type="text"], input[type="password"], textarea, select {
       width: 100%;
       padding: 10px 12px;
       border-radius: 8px;
@@ -434,7 +434,7 @@
       outline: none;
       transition: border-color 0.2s;
     }
-    input[type="text"]:focus, textarea:focus, select:focus {
+    input[type="text"]:focus, input[type="password"]:focus, textarea:focus, select:focus {
       border-color: var(--primary);
     }
 
@@ -489,6 +489,104 @@
       .modal-img-col img { max-height: 35vh; }
       #hud-top-right { top: auto; bottom: 16px; right: 16px; }
     }
+
+    /* Login Screen (z-index 500 - hiển thị đầu tiên khi vào web / F5) */
+    #login-screen {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at top, rgba(30, 58, 138, 0.45), rgba(11, 19, 32, 0.96));
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 500;
+      padding: 20px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(19, 34, 56, 0.96);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 18px;
+      padding: 32px 28px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .login-card h1 {
+      font-size: 22px;
+      font-weight: 800;
+      color: #fff;
+      text-align: center;
+      margin-bottom: 6px;
+      letter-spacing: 0.5px;
+    }
+    .login-subtitle {
+      font-size: 13px;
+      color: var(--text-dim);
+      text-align: center;
+      margin-bottom: 22px;
+      line-height: 1.45;
+    }
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .login-error {
+      display: none;
+      font-size: 12px;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      border-radius: 8px;
+      padding: 8px 12px;
+      text-align: center;
+    }
+    .login-btn {
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .login-btn.primary {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(59, 130, 246, 0.35);
+    }
+    .login-btn.primary:hover:not(:disabled) {
+      background: var(--primary-light);
+    }
+    .login-btn.primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .login-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0;
+      color: var(--text-dim);
+      font-size: 12px;
+    }
+    .login-divider::before,
+    .login-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .login-btn.guest {
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    .login-btn.guest:hover {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -500,36 +598,36 @@
   <div id="hud-panel" class="glass-card">
     <div class="hud-panel-header">
       <div class="room-badge">
-        <span>🔬 Không gian:</span>
-        <span class="accent" id="current-room-text">Sảnh Chính</span>
+        <span>🔬 Location:</span>
+        <span class="accent" id="current-room-text">Main Hall</span>
       </div>
-      <button id="hud-toggle-btn" title="Thu gọn panel" aria-label="Thu gọn">✕</button>
+      <button id="hud-toggle-btn" title="Collapse panel" aria-label="Collapse">✕</button>
     </div>
     <div id="hud-panel-body">
       <div class="guide-text" style="margin-bottom: 10px;">
-        Phím <b>W, A, S, D</b> để đi lại • Chuột để quay nhìn • Nhấp vào bảng xem chi tiết • <b>Ctrl + Y</b> để thả chuột
+        Use <b>W, A, S, D</b> to move • Mouse to look around • Click a board to view details • <b>Ctrl + Y</b> to release cursor
       </div>
       <div style="font-size: 11px; color: var(--text-dim); margin-bottom: 6px; font-weight: 600; letter-spacing: 0.5px;">
-        CHUYỂN NHANH ĐẾN GIAN TRIỂN LÃM:
+        QUICK NAVIGATE TO GALLERY:
       </div>
       <div class="teleport-bar">
-        <button class="tp-btn active" data-room="lobby">Sảnh Chính</button>
-        <button class="tp-btn" data-room="1">P1: Trí Tuệ Nhân Tạo</button>
-        <button class="tp-btn" data-room="2">P2: Vũ Trụ &amp; Thiên Văn</button>
-        <button class="tp-btn" data-room="3">P3: Robot &amp; Tự Động</button>
-        <button class="tp-btn" data-room="4">P4: Công Nghệ Sinh Học</button>
-        <button class="tp-btn" data-room="5">P5: Năng Lượng &amp; Lượng Tử</button>
+        <button class="tp-btn active" data-room="lobby">Main Hall</button>
+        <button class="tp-btn" data-room="1">R1: Big Data</button>
+        <button class="tp-btn" data-room="2">R2: 3D Printing</button>
+        <button class="tp-btn" data-room="3">R3: Gene Technology</button>
+        <button class="tp-btn" data-room="4">R4: Neurotechnology</button>
+        <button class="tp-btn" data-room="5">R5: IoT</button>
       </div>
     </div>
   </div>
-  <!-- Pill button khi panel bị thu gọn -->
-  <button id="hud-pill-btn" title="Mở rộng bảng điều khiển">🗺️ Không gian &amp; Triển lãm</button>
+  <!-- Pill button when panel is collapsed -->
+  <button id="hud-pill-btn" title="Expand navigation panel">🗺️ Navigation &amp; Galleries</button>
 
-  <!-- HUD Góc trên bên phải -->
-  <div id="hud-top-right">
+  <!-- HUD Top Right (ẩn mặc định, chỉ hiện khi đăng nhập Admin) -->
+  <div id="hud-top-right" style="display: none;">
     <div class="glass-card admin-bar">
-      <label class="switch-wrap" title="Bật để chỉnh sửa bảng thông tin và ảnh">
-        <span style="font-size: 14px; font-weight: 700; color: #fff;">🛡️ Quản trị Admin:</span>
+      <label class="switch-wrap" title="Enable to edit exhibit boards and images">
+        <span style="font-size: 14px; font-weight: 700; color: #fff;">🛡️ Admin Mode:</span>
         <div class="switch">
           <input type="checkbox" id="admin-toggle" />
           <span class="slider"></span>
@@ -538,91 +636,113 @@
     </div>
 
     <div class="glass-card admin-tools" id="admin-tools">
-      <button class="admin-btn primary" id="add-board-btn" title="Thêm bảng trưng bày mới vào phòng hiện tại">
-        ➕ Thêm bảng mới
+      <button class="admin-btn primary" id="add-board-btn" title="Add a new exhibit board to the current gallery">
+        ➕ Add New Board
       </button>
-      <button class="admin-btn" id="export-btn" title="Tải file JSON lưu trữ về máy tính">
-        📥 Xuất dữ liệu
+      <button class="admin-btn" id="export-btn" title="Download museum data as a JSON file">
+        📥 Export Data
       </button>
-      <button class="admin-btn" id="import-btn-trigger" title="Nhập file JSON đã lưu">
-        📤 Nhập dữ liệu
+      <button class="admin-btn" id="import-btn-trigger" title="Import a saved JSON file">
+        📤 Import Data
       </button>
       <input type="file" id="import-file" accept=".json" style="display: none;" />
-      <button class="admin-btn" id="reset-default-btn" title="Khôi phục lại nội dung mẫu ban đầu">
-        🔄 Khôi phục gốc
+      <button class="admin-btn" id="reset-default-btn" title="Restore original museum content">
+        🔄 Restore Defaults
       </button>
     </div>
   </div>
 
-  <!-- Màn hình tạm dừng / Tiếp tục tham quan -->
-  <div id="start-screen">
-    <div class="start-card">
-      <h1>Bảo Tàng Khoa Học & Công Nghệ</h1>
-      <p>Không gian triển lãm tương tác hiện đại với 5 chuyên đề công nghệ tương lai.<br>Nhấp vào bên dưới để tiếp tục trải nghiệm.</p>
-      <div class="start-pill">Nhấp vào đây để tiếp tục đi lại</div>
+  <!-- Màn hình Login (luôn hiện khi mở web hoặc F5) -->
+  <div id="login-screen">
+    <div class="login-card">
+      <h1>Science &amp; Technology Museum</h1>
+      <p class="login-subtitle">Sign in as Admin to manage exhibits, or enter as a Guest to explore the 3D galleries.</p>
+      <form class="login-form" id="login-form">
+        <div class="form-group">
+          <label for="login-username">Username</label>
+          <input type="text" id="login-username" placeholder="Enter username" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" placeholder="Enter password" autocomplete="current-password" />
+        </div>
+        <div class="login-error" id="login-error"></div>
+        <button type="submit" class="login-btn primary" id="login-submit-btn">Login</button>
+      </form>
+      <div class="login-divider">OR</div>
+      <button type="button" class="login-btn guest" id="guest-login-btn">Login as Guest</button>
     </div>
   </div>
 
-  <!-- Modal Chi Tiết / Sửa Bảng Thông Tin -->
+  <!-- Pause / Resume Screen -->
+  <div id="start-screen">
+    <div class="start-card">
+      <h1>Science &amp; Technology Museum</h1>
+      <p>Interactive 3D exhibition featuring 5 future technology galleries.<br>Click below to continue exploring.</p>
+      <div class="start-pill">Click here to continue exploring</div>
+    </div>
+  </div>
+
+  <!-- Detail / Edit Board Modal -->
   <div id="modal">
     <div class="modal-box">
       <div class="modal-img-col">
-        <img id="modal-img" src="" alt="Hình ảnh tác phẩm" />
+        <img id="modal-img" src="" alt="Exhibit image" />
         <div id="admin-img-upload-wrap" style="display: none; width: 100%; margin-top: 14px;">
-          <label style="font-size: 12px; color: #94a3b8; margin-bottom: 4px; display: block; font-weight: 600;">Tải ảnh mới từ máy tính:</label>
+          <label style="font-size: 12px; color: #94a3b8; margin-bottom: 4px; display: block; font-weight: 600;">Upload new image from computer:</label>
           <input type="file" id="edit-img-file" accept="image/*" style="font-size: 12px; color: #ccc;" />
-          <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Hoặc dán URL ảnh trực tiếp ở cột bên phải.</div>
+          <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Or paste an image URL in the right column.</div>
         </div>
       </div>
 
       <div class="modal-info-col">
         <div id="view-mode-content">
-          <div class="modal-room-tag" id="modal-room-tag">SẢNH CHÍNH</div>
-          <h2 class="modal-title-view" id="modal-title-view">Tiêu đề tác phẩm</h2>
-          <div class="modal-desc-view" id="modal-desc-view">Nội dung chi tiết...</div>
+          <div class="modal-room-tag" id="modal-room-tag">MAIN HALL</div>
+          <h2 class="modal-title-view" id="modal-title-view">Board Title</h2>
+          <div class="modal-desc-view" id="modal-desc-view">Details...</div>
         </div>
 
         <div class="admin-edit-form" id="admin-edit-form">
-          <div class="modal-room-tag">🛠️ CHẾ ĐỘ QUẢN TRỊ VIÊN</div>
+          <div class="modal-room-tag">🛠️ ADMIN MODE</div>
           
           <div class="form-group">
-            <label>Thuộc Không Gian:</label>
+            <label>Gallery:</label>
             <select id="edit-room-select">
-              <option value="lobby">Sảnh Chính (Đại Sảnh Trung Tâm)</option>
-              <option value="1">Phòng 1: Trí Tuệ Nhân Tạo & Dữ Liệu</option>
-              <option value="2">Phòng 2: Hàng Không Vũ Trụ & Thiên Văn</option>
-              <option value="3">Phòng 3: Robot Học & Tự Động Hóa</option>
-              <option value="4">Phòng 4: Công Nghệ Sinh Học & Y Tế Tương Lai</option>
-              <option value="5">Phòng 5: Năng Lượng Xanh & Lượng Tử</option>
+              <option value="lobby">Main Hall (Central Rotunda)</option>
+              <option value="1">Room 1: Big Data</option>
+              <option value="2">Room 2: 3D Printing Technology</option>
+              <option value="3">Room 3: Gene Technology</option>
+              <option value="4">Room 4: Neurotechnology</option>
+              <option value="5">Room 5: Internet of Things (IoT)</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label>Tiêu đề bảng thông tin:</label>
-            <input type="text" id="edit-title-input" placeholder="Nhập tiêu đề công nghệ / đề tài..." />
+            <label>Board Title:</label>
+            <input type="text" id="edit-title-input" placeholder="Enter board title / topic..." />
           </div>
 
           <div class="form-group">
-            <label>Đường dẫn hình ảnh (URL):</label>
-            <input type="text" id="edit-img-url" placeholder="https://images.unsplash.com/... hoặc chọn file bên trái" />
+            <label>Image URL:</label>
+            <input type="text" id="edit-img-url" placeholder="https://images.unsplash.com/... or upload a file on the left" />
           </div>
 
           <div class="form-group">
-            <label>Nội dung thuyết minh / Text chi tiết:</label>
-            <textarea id="edit-desc-input" rows="7" placeholder="Nhập mô tả nguyên lý khoa học, ứng dụng, đột phá công nghệ..."></textarea>
+            <label>Description / Details:</label>
+            <textarea id="edit-desc-input" rows="7" placeholder="Enter description, scientific principles, applications, or breakthroughs..."></textarea>
           </div>
         </div>
 
         <div class="modal-actions">
-          <button class="btn btn-save" id="save-btn" style="display: none;">💾 Lưu thay đổi</button>
-          <button class="btn btn-delete" id="delete-btn" style="display: none;">🗑️ Xóa bảng</button>
-          <button class="btn btn-close" id="close-btn">Đóng (ESC)</button>
+          <button class="btn btn-save" id="save-btn" style="display: none;">💾 Save Changes</button>
+          <button class="btn btn-delete" id="delete-btn" style="display: none;">🗑️ Delete Board</button>
+          <button class="btn btn-close" id="close-btn">Close (ESC)</button>
         </div>
       </div>
     </div>
   </div>
 
-  <div id="toast">Đã lưu thành công!</div>
+  <div id="toast">Saved successfully!</div>
 
   <script type="module" src="/src/main.js"></script>
 

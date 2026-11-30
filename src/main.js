@@ -1,221 +1,479 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
+import {
+  isSupabaseEnabled,
+  loadMuseumStateFromDB,
+  saveMuseumStateToDB,
+  uploadMuseumImage,
+  loginUserInDB
+} from './supabase.js';
+
+// ========================================================
+// 0. CẤU HÌNH KÍCH THƯỚC CÁC PHÒNG (TỰ CHỈNH TẠI ĐÂY)
+// ========================================================
+const ROOM_CONFIG = {
+  hallWidth: 22,       // Chiều rộng Sảnh Chính & Phòng 1 (m) — cũ: 28
+  hallLength: 20,      // Chiều dài Sảnh Chính (m) — cũ: 24
+  room1Length: 18,     // Chiều dài Phòng 1 (m) — cũ: 26
+  sideRoomDepth: 18,   // Chiều sâu Phòng 2, 3, 4, 5 tính từ cửa vào (m) — cũ: 28
+  sideRoomWidth: 18,   // Chiều rộng Phòng 2, 3, 4, 5 (m) — cũ: 22
+  wallHeight: 6.0,     // Chiều cao trần (m)
+  wallThickness: 0.42, // Độ dày tường (m)
+  portalWidth: 4.0,    // Chiều rộng cửa thông phòng (m)
+  sideGap: 2.0,        // Khoảng hở tường giữa Phòng 2 & 3, Phòng 4 & 5 (m)
+};
+
+// Tọa độ dẫn xuất tự động từ ROOM_CONFIG (không cần sửa phần dưới)
+const HW = ROOM_CONFIG.hallWidth / 2;
+const HL = ROOM_CONFIG.hallLength / 2;
+const R1_L = ROOM_CONFIG.room1Length;
+const SD = ROOM_CONFIG.sideRoomDepth;
+const SW = ROOM_CONFIG.sideRoomWidth;
+const SG = ROOM_CONFIG.sideGap / 2;
+const Z_PORTAL = SG + Math.min(4.5, SW * 0.25);
+const WALL_INSET = 0.28;
 
 // ========================================================
 // 1. DỮ LIỆU BẢO TÀNG PHÁP: 17 BẢNG TRIỂN LÃM CHO 6 PHÒNG ĐỘC LẬP
 // ========================================================
 const DEFAULT_DATA = {
+  layoutVersion: 5,
+  roomExpansion: { lobby: 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 },
   rooms: {
     lobby: {
       id: 'lobby',
-      name: 'Grand Salon d’Honneur (Sảnh Danh Dự)',
-      desc: 'Đại sảnh trung tâm phong cách bảo tàng Pháp với các cửa vòm lớn dẫn trực tiếp tới 5 gian phòng triển lãm chuyên đề.',
+      name: 'Grand Hall (Main Entrance)',
+      desc: 'Central exhibition hall designed in classic French museum architecture, connecting directly to 5 technology galleries.',
       pos: [0, 1.7, 4]
     },
     '1': {
       id: '1',
-      name: 'Salle 1: Trí Tuệ Nhân Tạo & Siêu Máy Tính',
-      desc: 'Căn phòng chuyên đề rộng lớn về mạng nơ-ron sâu, siêu máy tính và trí tuệ nhân tạo tương lai.',
-      pos: [0, 1.7, -25]
+      name: 'Room 1: Big Data',
+      desc: 'Explore the origins, evolution, and real-world applications of Big Data in Industry 4.0.',
+      pos: [0, 1.7, -HL - R1_L / 2]
     },
     '2': {
       id: '2',
-      name: 'Salle 2: Vũ Trụ & Thiên Văn Học',
-      desc: 'Căn phòng chuyên đề độc lập về kính viễn vọng James Webb, hố đen và thám hiểm Sao Hỏa.',
-      pos: [28, 1.7, -12]
+      name: 'Room 2: 3D Printing Technology',
+      desc: 'Discover how Chuck Hull’s additive manufacturing transformed prototyping, medicine, and construction.',
+      pos: [HW + SD / 2, 1.7, -SG - SW / 2]
     },
     '3': {
       id: '3',
-      name: 'Salle 3: Robot Học & Tự Động Hóa',
-      desc: 'Căn phòng chuyên đề độc lập về robot hình người sinh học và nhà máy thông minh 4.0.',
-      pos: [28, 1.7, 12]
+      name: 'Room 3: Gene Technology',
+      desc: 'Learn about genetic engineering breakthroughs from 1972–1973 to modern CRISPR gene editing.',
+      pos: [HW + SD / 2, 1.7, SG + SW / 2]
     },
     '4': {
       id: '4',
-      name: 'Salle 4: Công Nghệ Sinh Học & Y Tế',
-      desc: 'Căn phòng chuyên đề độc lập về chỉnh sửa gen CRISPR, in sinh học 3D và bản đồ bộ gen người.',
-      pos: [-28, 1.7, 12]
+      name: 'Room 4: Neurotechnology',
+      desc: 'Explore brain-computer interfaces, neuroimaging, and nanoscale innovations.',
+      pos: [-HW - SD / 2, 1.7, SG + SW / 2]
     },
     '5': {
       id: '5',
-      name: 'Salle 5: Năng Lượng Xanh & Lượng Tử',
-      desc: 'Căn phòng chuyên đề độc lập về phản ứng nhiệt hạch nhân tạo và máy tính lượng tử siêu dẫn.',
-      pos: [-28, 1.7, -12]
+      name: 'Room 5: Internet of Things (IoT)',
+      desc: 'Trace the journey from the 1982 connected vending machine to today’s smart cities and Industry 4.0.',
+      pos: [-HW - SD / 2, 1.7, -SG - SW / 2]
     }
   },
   boards: [
-    // --- SẢNH CHÍNH (Grand Salon: Tường Nam tại z = 12) ---
+    // --- MAIN HALL (Grand Hall: South wall z = 11.72) ---
     {
       id: 'b-lobby-1',
       roomId: 'lobby',
-      title: 'Tương Lai Khoa Học & Nghệ Thuật Toàn Cầu',
-      desc: 'Chào mừng quý khách đến với Bảo Tàng Khoa Học & Công Nghệ. Không gian được thiết kế theo chuẩn bảo tàng nghệ thuật Pháp với các gian phòng rộng lớn độc lập, kết nối trực tiếp qua các cổng vòm trang nghiêm.',
+      title: 'Welcome to the Science & Technology Museum',
+      desc: 'Welcome to our interactive 3D exhibition. Walk through five independent galleries showcasing transformative technologies of the Fourth Industrial Revolution.',
       img: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&auto=format&fit=crop&q=85',
-      pos: [-6.0, 2.3, 11.72],
+      pos: [-HW * 0.45, 2.3, HL - WALL_INSET],
       rotY: Math.PI
     },
     {
       id: 'b-lobby-2',
       roomId: 'lobby',
-      title: 'Sơ Đồ 5 Gian Triển Lãm Độc Lập',
-      desc: '• Cửa Bắc: Salle 1 (Trí Tuệ Nhân Tạo & Siêu Máy Tính)\n• Cửa Đông-Bắc: Salle 2 (Vũ Trụ & Thiên Văn Học)\n• Cửa Đông-Nam: Salle 3 (Robot Học & Cybernetics)\n• Cửa Tây-Nam: Salle 4 (Công Nghệ Sinh Học & Y Tế)\n• Cửa Tây-Bắc: Salle 5 (Năng Lượng Xanh & Lượng Tử)',
+      title: 'Exhibition Directory: 5 Galleries',
+      desc: '• North Portal: Room 1 — Big Data\n• Northeast Portal: Room 2 — 3D Printing Technology\n• Southeast Portal: Room 3 — Gene Technology\n• Southwest Portal: Room 4 — Neurotechnology\n• Northwest Portal: Room 5 — Internet of Things (IoT)',
       img: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1200&auto=format&fit=crop&q=85',
-      pos: [6.0, 2.3, 11.72],
+      pos: [HW * 0.45, 2.3, HL - WALL_INSET],
       rotY: Math.PI
     },
 
-    // --- SALLE 1: TRÍ TUỆ NHÂN TẠO & SIÊU MÁY TÍNH (3 BẢNG) ---
+    // --- ROOM 1: BIG DATA (7 BOARDS) ---
     {
       id: 'b-1-1',
       roomId: '1',
-      title: 'Mạng Nơ-ron Sâu & Trí Tuệ Nhân Tạo Sinh Sinh',
-      desc: 'Kiến trúc Transformer mô phỏng các liên kết synap thần kinh não bộ, mang lại cho máy tính khả năng tư duy logic, sáng tạo nghệ thuật và lập trình đa phương thức.',
-      img: 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=1200&auto=format&fit=crop&q=85',
-      pos: [-7.0, 2.3, -37.72],
+      title: 'Who invented it?',
+      desc: 'It was not invented by a specific person.',
+      img: 'https://intech-group.vn/uploads/noidung/images/big-data-du-lieu-lon-la-gi.jpg',
+      pos: [-HW * 0.56, 2.3, -HL - R1_L + WALL_INSET],
       rotY: 0
     },
     {
       id: 'b-1-2',
       roomId: '1',
-      title: 'Siêu Máy Tính & Khai Phá Dữ Liệu Lớn',
-      desc: 'Hàng triệu lõi GPU kết nối quang học phân tích hàng tỷ điểm dữ liệu mỗi giây, thúc đẩy các đột phá vật liệu siêu dẫn mới và dự báo khí hậu chính xác.',
-      img: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=1200&auto=format&fit=crop&q=85',
-      pos: [7.0, 2.3, -37.72],
+      title: 'When?',
+      desc: 'The concept began developing in the late 20th century and became increasingly important in the 2000s and 2010s.',
+      img: 'https://cdn.bap-software.net/2023/02/risk-of-big-data.jpg',
+      pos: [0, 2.3, -HL - R1_L + WALL_INSET],
       rotY: 0
     },
     {
       id: 'b-1-3',
       roomId: '1',
-      title: 'Thị Giác Máy Tính & Nhận Diện Không Gian',
-      desc: 'Hệ thống cảm biến quang học và thuật toán tái tạo 3D tức thời cho phép các cỗ máy thấu hiểu thế giới vật lý và tương tác an toàn với con người.',
-      img: 'https://images.unsplash.com/photo-1507146426996-ef05306b995a?w=1200&auto=format&fit=crop&q=85',
-      pos: [-13.72, 2.3, -25.0],
+      title: 'Where?',
+      desc: 'The research was carried out at Stanford University in California and the University of California, San Francisco, USA.',
+      img: 'https://d24rsy7fvs79n4.cloudfront.net/atd.ueh.edu.vn/20250623230846_5988_1750694926.3868.webp',
+      pos: [HW * 0.56, 2.3, -HL - R1_L + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-1-4',
+      roomId: '1',
+      title: 'What problem did it solve?',
+      desc: 'It helped people and organizations collect, store, process, and analyze extremely large amounts of data that traditional computer systems could not handle efficiently.',
+      img: 'https://datacenters.vn/wp-content/uploads/2023/10/cac-ung-dung-cua-big-data.webp',
+      pos: [-HW + WALL_INSET, 2.3, -HL - R1_L * 0.70],
       rotY: Math.PI / 2
     },
+    {
+      id: 'b-1-5',
+      roomId: '1',
+      title: 'How does it fit into the Industrial Revolution?',
+      desc: 'Big Data is an important technology of the Fourth Industrial Revolution (Industry 4.0). It supports artificial intelligence, automation, digital communication, and smart technology.',
+      img: 'https://d24rsy7fvs79n4.cloudfront.net/atd.ueh.edu.vn/20250208204156_5982_1739022116.4888.webp',
+      pos: [-HW + WALL_INSET, 2.3, -HL - R1_L * 0.30],
+      rotY: Math.PI / 2
+    },
+    {
+      id: 'b-1-6',
+      roomId: '1',
+      title: 'How did it change over time?',
+      desc: 'Big Data developed from simple data storage and analysis into advanced systems that can process information in real time, predict trends, and support decision-making.',
+      img: 'https://gimasys.com/wp-content/uploads/2025/09/big-data-la-gi.jpg',
+      pos: [HW - WALL_INSET, 2.3, -HL - R1_L * 0.70],
+      rotY: -Math.PI / 2
+    },
+    {
+      id: 'b-1-7',
+      roomId: '1',
+      title: 'How Big Data is used',
+      desc: 'Big Data collects, stores, and analyzes large amounts of data from sources such as social media, online shopping, bank transactions, and sensors. The data can be structured or unstructured, including tables, photos, videos, and messages. Specialized tools help identify patterns that people may not notice manually. Businesses use these insights to understand customers, improve services, and manage supplies, while scientists and healthcare workers support research. Today, Big Data is often combined with AI and machine learning to predict trends and make faster decisions.',
+      img: 'https://cdn.tgdd.vn/hoi-dap/1314162/Thumbnail/thum325245.jpg',
+      pos: [HW - WALL_INSET, 2.3, -HL - R1_L * 0.30],
+      rotY: -Math.PI / 2
+    },
 
-    // --- SALLE 2: VŨ TRỤ & THIÊN VĂN HỌC (3 BẢNG) ---
+    // --- ROOM 2: 3D PRINTING TECHNOLOGY (7 BOARDS) ---
     {
       id: 'b-2-1',
       roomId: '2',
-      title: 'Kính Thiên Văn Không Gian James Webb',
-      desc: 'Tấm gương tổ ong phủ vàng 24K hoạt động tại điểm Lagrange L2, thu nhận ánh sáng hồng ngoại cổ xưa từ thuở bình minh vũ trụ hơn 13.5 tỷ năm trước.',
-      img: 'https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?w=1200&auto=format&fit=crop&q=85',
-      pos: [41.72, 2.3, -16.0],
+      title: 'Who invented it?',
+      desc: 'Chuck Hull',
+      img: 'https://bernardmarr.com/img/What%20Can%203D%20Printing%20Be%20Used%20For%20Here%20Are%2010%20Amazing%20Examples.jpg',
+      pos: [HW + SD - WALL_INSET, 2.3, -SG - SW * 0.80],
       rotY: -Math.PI / 2
     },
     {
       id: 'b-2-2',
       roomId: '2',
-      title: 'Hành Trình Khám Phá Hành Tinh Đỏ',
-      desc: 'Robot thám hiểm tự hành trang bị máy quang phổ và máy khoan laser tìm kiếm dấu vết sự sống cổ đại và tiền đề cho các căn cứ con người trên Sao Hỏa.',
-      img: 'https://images.unsplash.com/photo-1614728894747-a83421e2b9c9?w=1200&auto=format&fit=crop&q=85',
-      pos: [41.72, 2.3, -8.0],
+      title: 'When?',
+      desc: '1984',
+      img: 'https://rs.jlc3dp.com/static/image/blog/3d-printing-technologies/laptop-and-3d-printer-on-desk.webp',
+      pos: [HW + SD - WALL_INSET, 2.3, -SG - SW * 0.50],
       rotY: -Math.PI / 2
     },
     {
       id: 'b-2-3',
       roomId: '2',
-      title: 'Lỗ Đen & Thuyết Tương Đối Rộng',
-      desc: 'Hình ảnh vô tuyến đầu tiên của vùng chân trời sự kiện tại trung tâm Dải Ngân Hà, kiểm chứng chính xác tiên đoán vĩ đại của Albert Einstein.',
-      img: 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=1200&auto=format&fit=crop&q=85',
-      pos: [28.0, 2.3, -22.72],
+      title: 'Where?',
+      desc: 'Japan and the United States',
+      img: 'https://dezpad.com/wp-content/uploads/2026/02/GIF-Whatis3DPrintingTechnologyDefinitionandTypes.gif',
+      pos: [HW + SD - WALL_INSET, 2.3, -SG - SW * 0.20],
+      rotY: -Math.PI / 2
+    },
+    {
+      id: 'b-2-4',
+      roomId: '2',
+      title: 'What problem did it solve?',
+      desc: '• Rapid Prototyping\n• Waste Reduction\n• Supply Chain Efficiency\n• Customization\n• Complex Geometries',
+      img: 'https://media.licdn.com/dms/image/v2/D4D12AQHW4psipEd58g/article-cover_image-shrink_720_1280/article-cover_image-shrink_720_1280/0/1688583801516?e=2147483647&v=beta&t=616y9GSVa_Wr2DN3jU6TLd0KRZsx-8K0J0yYdMEcaKg',
+      pos: [HW + SD * 0.30, 2.3, -SG - SW + WALL_INSET],
       rotY: 0
     },
+    {
+      id: 'b-2-5',
+      roomId: '2',
+      title: 'How does it fit into the Industrial Revolution?',
+      desc: 'By turning digital 3D models directly into physical parts layer by layer instead of relying solely on mass-production tooling.',
+      img: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=1200&auto=format&fit=crop&q=85',
+      pos: [HW + SD * 0.70, 2.3, -SG - SW + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-2-6',
+      roomId: '2',
+      title: 'How did it change over time?',
+      desc: '3D printing evolved from expensive industrial prototyping in the 1980s into accessible desktop machines, direct manufacturing, bioprinting, and specialized applications like space and construction.',
+      img: 'https://cdn.prod.website-files.com/620126acdd13716fb8a8b3e3/647491dd7458229b2c7ab799_14742491_1908.i504.018_isometric%203d%20printing%20horizontal%20infographics.jpg',
+      pos: [HW + SD * 0.30, 2.3, -SG - WALL_INSET],
+      rotY: Math.PI
+    },
+    {
+      id: 'b-2-7',
+      roomId: '2',
+      title: 'How 3D printing technology is used',
+      desc: '3D printing is a modern technology used to create three-dimensional objects from digital designs. It works by adding thin layers of material, such as plastic or metal, until the object is complete. This technology is widely used in medicine to make artificial limbs, dental products, and medical models. In construction, it can be used to build houses and other structures. It is also useful in manufacturing because it saves time and reduces material waste. Overall, 3D printing makes production faster, easier, and more efficient.',
+      img: 'https://cdn.prod.website-files.com/620126acdd13716fb8a8b3e3/67e5010192b25496c5faf55a_3DPrinterOS_Jan_Blog3_The-Future-of-Remote-3D-Printing-Innovations-to-Look-Out-For.jpg',
+      pos: [HW + SD * 0.70, 2.3, -SG - WALL_INSET],
+      rotY: Math.PI
+    },
 
-    // --- SALLE 3: ROBOT HỌC & ĐIỀU KHIỂN HỌC (3 BẢNG) ---
+    // --- ROOM 3: GENE TECHNOLOGY (7 BOARDS) ---
     {
       id: 'b-3-1',
       roomId: '3',
-      title: 'Robot Hình Người & Vận Động Thích Ứng',
-      desc: 'Động cơ servo mô-men xoắn cao và cảm biến phản hồi lực giúp robot giữ thăng bằng động trên mọi địa hình hiểm trở và thao tác chuẩn xác như bàn tay người.',
-      img: 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=1200&auto=format&fit=crop&q=85',
-      pos: [41.72, 2.3, 8.0],
+      title: 'Who invented it?',
+      desc: 'Herbert Boyer and Stanley Cohen developed genetic engineering.',
+      img: 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=1200&auto=format&fit=crop&q=85',
+      pos: [HW + SD - WALL_INSET, 2.3, SG + SW * 0.20],
       rotY: -Math.PI / 2
     },
     {
       id: 'b-3-2',
       roomId: '3',
-      title: 'Nhà Máy Tự Động Hóa Thông Minh 4.0',
-      desc: 'Hàng ngàn cánh tay cơ khí phối hợp nhịp nhàng với độ chính xác micromet qua mạng 5G công nghiệp, vận hành liên tục không ngừng nghỉ.',
-      img: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?w=1200&auto=format&fit=crop&q=85',
-      pos: [41.72, 2.3, 16.0],
+      title: 'When?',
+      desc: 'The technology was developed between 1972 and 1973.',
+      img: 'https://images.unsplash.com/photo-1576086213369-97a306d36557?w=1200&auto=format&fit=crop&q=85',
+      pos: [HW + SD - WALL_INSET, 2.3, SG + SW * 0.50],
       rotY: -Math.PI / 2
     },
     {
       id: 'b-3-3',
       roomId: '3',
-      title: 'Giao Diện Não - Máy Tính (BCI)',
-      desc: 'Cảm biến cấy ghép giải mã tín hiệu xung điện thần kinh từ vỏ não, cho phép con người điều khiển cánh tay nhân tạo bằng chính ý nghĩ thuần túy.',
-      img: 'https://images.unsplash.com/photo-1531746790731-6c087fecd65a?w=1200&auto=format&fit=crop&q=85',
-      pos: [28.0, 2.3, 22.72],
+      title: 'Where?',
+      desc: 'The research was carried out at Stanford University in California and the University of California, San Francisco, USA.',
+      img: 'https://images.unsplash.com/photo-1530497610245-94d3c16cda28?w=1200&auto=format&fit=crop&q=85',
+      pos: [HW + SD - WALL_INSET, 2.3, SG + SW * 0.80],
+      rotY: -Math.PI / 2
+    },
+    {
+      id: 'b-3-4',
+      roomId: '3',
+      title: 'What problem did it solve?',
+      desc: 'It allowed scientists to combine DNA from different organisms and study or transfer useful genes. This created new possibilities for medicine, agriculture, and scientific research.',
+      img: 'https://www.healio.com/~/media/slack-news/stock-images/pediatrics/d/dna_1.jpg',
+      pos: [HW + SD * 0.30, 2.3, SG + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-3-5',
+      roomId: '3',
+      title: 'How does it fit into the Industrial Revolution?',
+      desc: 'It was not invented during the original Industrial Revolution. However, it became an important part of modern biotechnology and the development of science-based industries.',
+      img: 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=1200&auto=format&fit=crop&q=85',
+      pos: [HW + SD * 0.70, 2.3, SG + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-3-6',
+      roomId: '3',
+      title: 'How did it change over time?',
+      desc: 'It developed from early DNA experiments into technologies used to produce medicines, improve crops, and edit genes. Newer tools, such as CRISPR, made genetic research more advanced.',
+      img: 'https://images.unsplash.com/photo-1576086213369-97a306d36557?w=1200&auto=format&fit=crop&q=85',
+      pos: [HW + SD * 0.30, 2.3, SG + SW - WALL_INSET],
+      rotY: Math.PI
+    },
+    {
+      id: 'b-3-7',
+      roomId: '3',
+      title: 'How genetic technology is used',
+      desc: 'Genetic technology is used to study and change the DNA of living organisms. Scientists can transfer useful genes from one organism to another to create new characteristics. In medicine, it helps produce important medicines such as human insulin for people with diabetes. In agriculture, it can help create crops that are more resistant to insects and diseases. Scientists also use this technology to understand genetic diseases and develop new treatments. Today, genetic technology is important in medicine, farming, and scientific research.',
+      img: 'https://i0.wp.com/citrusindustry.net/wp-content/uploads/2018/05/gene-replacement-web.jpg?fit=1020%2C680&ssl=1',
+      pos: [HW + SD * 0.70, 2.3, SG + SW - WALL_INSET],
       rotY: Math.PI
     },
 
-    // --- SALLE 4: CÔNG NGHỆ SINH HỌC & Y TẾ (3 BẢNG) ---
+    // --- ROOM 4: NEUROTECHNOLOGY (7 BOARDS) ---
     {
       id: 'b-4-1',
       roomId: '4',
-      title: 'Chỉnh Sửa Gen Phân Tử CRISPR-Cas9',
-      desc: 'Chiếc kéo sinh học phân tử cho phép can thiệp chuẩn xác từng cặp bazơ trong chuỗi ADN, mở ra kỷ nguyên loại bỏ dứt điểm các bệnh nan y di truyền.',
-      img: 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=1200&auto=format&fit=crop&q=85',
-      pos: [-41.72, 2.3, 16.0],
+      title: 'Who invented it?',
+      desc: '• Richard Feynman: Imagined controlling atoms to store information and create tiny machines, inspiring future nanotechnology.\n• Norio Taniguchi: First used the term "nanotechnology" to describe precise machining and manufacturing at a tiny scale.\n• K. Eric Drexler: Popularized nanotechnology through Engines of Creation, bringing the concept to public attention.',
+      img: 'https://www.imec-int.com/_next/image?url=https%3A%2F%2Fdrupal.imec-int.com%2Fsites%2Fdefault%2Ffiles%2F2024-06%2FGettyImages-1495819409.jpg&w=3840&q=75',
+      pos: [-HW - SD + WALL_INSET, 2.3, SG + SW * 0.20],
       rotY: Math.PI / 2
     },
     {
       id: 'b-4-2',
       roomId: '4',
-      title: 'Y Học Tái Tạo & In Sinh Học 3D',
-      desc: 'Nuôi cấy tế bào gốc trên giá đỡ collagen để in các mô tế bào sống, mạch máu và nội tạng cấy ghép hoàn toàn tương thích sinh học.',
-      img: 'https://images.unsplash.com/photo-1576086213369-97a306d36557?w=1200&auto=format&fit=crop&q=85',
-      pos: [-41.72, 2.3, 8.0],
+      title: 'When?',
+      desc: 'Modern nanotechnology grew from Feynman’s 1959 lecture, Taniguchi’s term in 1974, and the 1981 invention of the scanning tunneling microscope.',
+      img: 'https://www.captechu.edu/sites/default/files/Ethics%20of%20Neurotechnology.%20Gorodenkoff.%20AdobeStock.jpg',
+      pos: [-HW - SD + WALL_INSET, 2.3, SG + SW * 0.50],
       rotY: Math.PI / 2
     },
     {
       id: 'b-4-3',
       roomId: '4',
-      title: 'Giải Mã Bản Đồ Bộ Gen Người',
-      desc: 'Đọc tuần tự toàn bộ 3 tỷ cặp base di truyền trong thời gian kỷ lục với chi phí tối thiểu, đưa y học cá nhân hóa vào phác đồ điều trị thực tế.',
-      img: 'https://images.unsplash.com/photo-1530497610245-94d3c16cda28?w=1200&auto=format&fit=crop&q=85',
-      pos: [-28.0, 2.3, 22.72],
+      title: 'Where?',
+      desc: 'Nanotechnology developed through contributions from scientists worldwide, building on nanoscale materials used by ancient civilizations.',
+      img: 'https://gppi.net/assets/_1200x630_crop_center-center_82_none/Hensing_2025_neurotechEUandDEU_OJ.jpg?mtime=1743092458',
+      pos: [-HW - SD + WALL_INSET, 2.3, SG + SW * 0.80],
+      rotY: Math.PI / 2
+    },
+    {
+      id: 'b-4-4',
+      roomId: '4',
+      title: 'What problem did it solve?',
+      desc: '• Electronics: Carbon nanotubes could replace silicon to create faster, more efficient microchips with better storage and battery life.\n• Clean energy: Improves fuel cells, solar cells, and energy efficiency.\n• Biomedicine: Enhances diagnostics, drug delivery, and vaccines.\n• Food: Nanoparticle coatings extend fruit shelf life, reducing food waste and improving food security.',
+      img: 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=1200&auto=format&fit=crop&q=85',
+      pos: [-HW - SD * 0.70, 2.3, SG + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-4-5',
+      roomId: '4',
+      title: 'How does it fit into the Industrial Revolution?',
+      desc: 'The fourth industrial revolution is a digital transformation where a neuroscience approach to practical educational management is needed. This approach helps students’ emotional, social, cognitive, physical, and reflection abilities.',
+      img: 'https://www.orfonline.org/public/uploads/posts/image/thumbnail/64f824bbbc037.png',
+      pos: [-HW - SD * 0.30, 2.3, SG + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-4-6',
+      roomId: '4',
+      title: 'How did it change over time?',
+      desc: '• In the 1920s, Hans Berger developed EEG to record the brain’s electrical activity.\n• Advanced technologies, such as MEG and fMRI, helped scientists understand the brain better.\n• BCIs and neuroprosthetics help restore and improve brain functions.',
+      img: 'https://etimg.etb2bimg.com/photo/112652638.cms?mod=4300',
+      pos: [-HW - SD * 0.70, 2.3, SG + SW - WALL_INSET],
+      rotY: Math.PI
+    },
+    {
+      id: 'b-4-7',
+      roomId: '4',
+      title: 'How neurotechnology is used',
+      desc: 'Neurotechnology is used to study, monitor, and treat the human brain. For example, EEG helps scientists record brain activity and detect neurological disorders such as epilepsy and sleep disorders. MRI and fMRI allow scientists to observe brain structures and understand their functions better. BCIs help people control computers or devices using brain signals. Overall, it improves medical diagnosis and helps treat disorders.',
+      img: 'https://i.guim.co.uk/img/media/b23b6af7acdbb34944ec571e381c47905a493662/1001_0_2497_2000/master/2497.jpg?width=1200&height=900&quality=85&auto=format&fit=crop&s=b73f237fd368b7e34e65f1f0c833c5e1',
+      pos: [-HW - SD * 0.30, 2.3, SG + SW - WALL_INSET],
       rotY: Math.PI
     },
 
-    // --- SALLE 5: NĂNG LƯỢNG & LƯỢNG TỬ (3 BẢNG) ---
+    // --- ROOM 5: INTERNET OF THINGS (IoT) (7 BOARDS) ---
     {
       id: 'b-5-1',
       roomId: '5',
-      title: 'Nhiệt Hạch Hạt Nhân & Năng Lượng Mặt Trời',
-      desc: 'Từ trường siêu dẫn cực mạnh giam giữ plasma ở nhiệt độ hơn 150 triệu độ C, tái tạo nguồn năng lượng vĩnh cửu của các vì sao.',
-      img: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=1200&auto=format&fit=crop&q=85',
-      pos: [-41.72, 2.3, -8.0],
+      title: 'Who invented it?',
+      desc: 'There was no single inventor of the Internet of Things (IoT). In 1982, students at Carnegie Mellon University developed a connected Coca-Cola vending machine that could report its stock and temperature. Later, Kevin Ashton introduced the term "Internet of Things" in 1999.',
+      img: 'https://cdn-media.sforum.vn/storage/app/media/wp-content/uploads/2022/11/anh-dai-dien-7.jpg',
+      pos: [-HW - SD + WALL_INSET, 2.3, -SG - SW * 0.80],
       rotY: Math.PI / 2
     },
     {
       id: 'b-5-2',
       roomId: '5',
-      title: 'Máy Tính Lượng Tử Siêu Dẫn Qubit',
-      desc: 'Xử lý đồng thời hàng triệu khả năng tính toán nhờ nguyên lý chồng chập và vướng víu lượng tử ở nhiệt độ gần độ không tuyệt đối (-273.15°C).',
-      img: 'https://images.unsplash.com/photo-1635070041078-e363dbe005cb?w=1200&auto=format&fit=crop&q=85',
-      pos: [-41.72, 2.3, -16.0],
+      title: 'When?',
+      desc: 'The development of IoT began in the 1980s with early connected devices. In 1999, Kevin Ashton introduced the name "Internet of Things". Since then, IoT has continued to develop with the growth of the Internet, wireless networks, and smart technology.',
+      img: 'https://cdn2.fptshop.com.vn/unsafe/1920x0/filters:format(webp):quality(75)/2021_5_26_637576648097126099_iot.jpg',
+      pos: [-HW - SD + WALL_INSET, 2.3, -SG - SW * 0.50],
       rotY: Math.PI / 2
     },
     {
       id: 'b-5-3',
       roomId: '5',
-      title: 'Vật Liệu Siêu Dẫn Nhiệt Độ Cao',
-      desc: 'Truyền tải điện năng với điện trở bằng 0 mà không suy hao nhiệt, mở đường cho đoàn tàu đệm từ trường tốc độ 1000 km/h và lưới điện tương lai.',
-      img: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&auto=format&fit=crop&q=85',
-      pos: [-28.0, 2.3, -22.72],
+      title: 'Where?',
+      desc: 'One of the earliest examples of IoT was created at Carnegie Mellon University. Students connected a Coca-Cola vending machine to the university’s computer network, allowing them to check information about the machine remotely.',
+      img: 'https://file.unica.vn/storage/c2a0932a9280d0b05e8265a8573fb3939e4babff/iot-tich-hop-ipv6.jpg',
+      pos: [-HW - SD + WALL_INSET, 2.3, -SG - SW * 0.20],
+      rotY: Math.PI / 2
+    },
+    {
+      id: 'b-5-4',
+      roomId: '5',
+      title: 'What problem did it solve?',
+      desc: 'Before IoT, people often had to check machines and collect information manually. Connected devices made this process easier by automatically collecting and sharing data. This saved time, reduced unnecessary work, and helped people make better decisions.',
+      img: 'https://omdia.tech.informa.com/-/media/tech/omdia/omdia-website-enhancement-oct-2023/iot-coverage-2.jpg?rev=4fa2eb28f841448c9d126f911019398f',
+      pos: [-HW - SD * 0.70, 2.3, -SG - SW + WALL_INSET],
       rotY: 0
+    },
+    {
+      id: 'b-5-5',
+      roomId: '5',
+      title: 'How does it fit into the Industrial Revolution?',
+      desc: 'IoT is an important part of the Fourth Industrial Revolution, also known as Industry 4.0. It connects machines, computers, and sensors through the Internet. In factories, this technology helps monitor production, detect problems, and improve efficiency.',
+      img: 'https://cdn2.fptshop.com.vn/unsafe/1920x0/filters:format(webp):quality(75)/2023_12_13_638381058988649654_anh-dai-dien.jpeg',
+      pos: [-HW - SD * 0.30, 2.3, -SG - SW + WALL_INSET],
+      rotY: 0
+    },
+    {
+      id: 'b-5-6',
+      roomId: '5',
+      title: 'How did it change over time?',
+      desc: 'IoT started with a few simple connected devices. Over time, it developed into a large network of smart technologies. Today, it is used in smart homes, healthcare, transportation, factories, and smart cities. Devices can now communicate and share information with each other with little human involvement.',
+      img: 'https://mic.mediacdn.vn/Upload_Moi/2020_vn/20202808-at-ta4.jpg',
+      pos: [-HW - SD * 0.70, 2.3, -SG - WALL_INSET],
+      rotY: Math.PI
+    },
+    {
+      id: 'b-5-7',
+      roomId: '5',
+      title: 'How IoT is used',
+      desc: 'IoT makes everyday activities more convenient and efficient. For example, smart home devices allow people to control lights and air conditioners remotely. Smart watches can collect information about daily activities, while smart traffic systems help manage traffic in cities.',
+      img: 'https://elcom.com.vn/storage/uploads/images/2j2c2Ho1vsKz1OKpKEa3LGgj01JRLdYxrmRK0Xks.jpg',
+      pos: [-HW - SD * 0.30, 2.3, -SG - WALL_INSET],
+      rotY: Math.PI
     }
   ]
 };
 
-// Dùng khóa lưu trữ v3 để cập nhật ngay lập tức mặt bằng kiến trúc mới
-const STORAGE_KEY = 'museum_french_grand_galleries_v3';
-let museumData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_DATA;
-function saveMuseumData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(museumData));
+// Dùng khóa lưu trữ v4 tiếng Anh để cache cục bộ & đồng bộ với Supabase khi có kết nối
+const STORAGE_KEY = 'museum_science_english_v5';
+const BROKEN_IMG_URL = 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=1200&auto=format&fit=crop&q=85';
+const FIXED_IMG_URL = 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=1200&auto=format&fit=crop&q=85';
+
+function sanitizeMuseumData(data) {
+  if (!data || !Array.isArray(data.boards)) return data;
+  const needsLayoutSync = data.layoutVersion !== 5;
+  data.boards.forEach(b => {
+    if (b.img && b.img.includes('photo-1509391365360-2e959784a276')) {
+      b.img = FIXED_IMG_URL;
+    }
+    if (needsLayoutSync) {
+      const defBoard = DEFAULT_DATA.boards.find(d => d.id === b.id);
+      if (defBoard) {
+        b.pos = [...defBoard.pos];
+        b.rotY = defBoard.rotY;
+      }
+    }
+  });
+  if (needsLayoutSync) {
+    Object.keys(DEFAULT_DATA.rooms).forEach(k => {
+      if (data.rooms?.[k]) data.rooms[k].pos = [...DEFAULT_DATA.rooms[k].pos];
+    });
+    data.layoutVersion = 5;
+  }
+  if (!data.roomExpansion) {
+    data.roomExpansion = { lobby: 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
+  }
+  return data;
+}
+
+function getRoomExp(roomId) {
+  return Number(museumData.roomExpansion?.[roomId] || 0);
+}
+
+let museumData = sanitizeMuseumData(JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_DATA);
+async function saveMuseumData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(museumData));
+  } catch (err) {
+    console.warn('Vượt dung lượng localStorage, bỏ qua cache cục bộ:', err);
+  }
+  if (isSupabaseEnabled) {
+    const res = await saveMuseumStateToDB(museumData);
+    if (!res.ok) {
+      showToast('Error saving to Supabase DB: ' + res.error);
+    }
+  }
 }
 
 // ========================================================
@@ -326,26 +584,26 @@ const plinthMat = new THREE.MeshStandardMaterial({
 const buildingGroup = new THREE.Group();
 scene.add(buildingGroup);
 
-const H      = 6.0;   // Chiều cao trần
-const T      = 0.42;  // Bề dày tường
+const H      = ROOM_CONFIG.wallHeight;
+const T      = ROOM_CONFIG.wallThickness;
 const RAIL_H = 1.55;  // Cimaise
 
-// Sàn & Trần
+// Sàn & Trần rộng 260x260 đặt trực tiếp trong scene để hỗ trợ nới rộng phòng không giới hạn
 const parquetTex = createVersaillesParquetTexture();
-parquetTex.repeat.set(28, 28);
+parquetTex.repeat.set(72, 72);
 const floorMat = new THREE.MeshStandardMaterial({
   map: parquetTex, roughness: 0.35, metalness: 0.08
 });
 
-const fullFloor = new THREE.Mesh(new THREE.PlaneGeometry(100, 90), floorMat);
+const fullFloor = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), floorMat);
 fullFloor.rotation.x = -Math.PI / 2;
 fullFloor.position.set(0, 0, -6);
-buildingGroup.add(fullFloor);
+scene.add(fullFloor);
 
-const fullCeiling = new THREE.Mesh(new THREE.PlaneGeometry(100, 90), ceilingMat);
+const fullCeiling = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), ceilingMat);
 fullCeiling.rotation.x = Math.PI / 2;
 fullCeiling.position.set(0, H, -6);
-buildingGroup.add(fullCeiling);
+scene.add(fullCeiling);
 
 // ================================================================
 // HÀM VẼ CANVAS BOISERIE (DUY NHẤT 1 KIỂU: KEM VIỀN VÀNG LOUVRE)
@@ -575,14 +833,6 @@ function addFrenchLighting(cx, cz) {
   buildingGroup.add(chandelier);
 }
 
-// Ánh sáng cho Sảnh Chính và 5 phòng riêng lớn
-addFrenchLighting(0, 0);       // Sảnh Chính (Grand Salon)
-addFrenchLighting(0, -25);     // Phòng 1 (Bắc)
-addFrenchLighting(28, -12);    // Phòng 2 (Đông-Bắc)
-addFrenchLighting(28, 12);     // Phòng 3 (Đông-Nam)
-addFrenchLighting(-28, 12);    // Phòng 4 (Tây-Nam)
-addFrenchLighting(-28, -12);   // Phòng 5 (Tây-Bắc)
-
 // BĂNG GHẾ NỆM DA BẢO TÀNG PHÁP TẠI TRUNG TÂM CÁC PHÒNG
 function addFrenchBench(x, z, rotY = 0) {
   const benchGroup = new THREE.Group();
@@ -610,67 +860,95 @@ function addFrenchBench(x, z, rotY = 0) {
   buildingGroup.add(benchGroup);
 }
 
-addFrenchBench(0, 0, 0);               // Ghế Sảnh Chính
-addFrenchBench(0, -25, 0);             // Ghế Phòng 1
-addFrenchBench(28, -12, Math.PI / 2);  // Ghế Phòng 2
-addFrenchBench(28, 12, Math.PI / 2);   // Ghế Phòng 3
-addFrenchBench(-28, 12, Math.PI / 2);  // Ghế Phòng 4
-addFrenchBench(-28, -12, Math.PI / 2); // Ghế Phòng 5
-
 // ========================================================
-// 4. KIẾN TRÚC: SẢNH CHÍNH & 5 GIAN PHÒNG RIÊNG LỚN (ĐỒNG BỘ TƯỜNG KEM VIỀN VÀNG)
+// 4. KIẾN TRÚC ĐỘNG: TỰ NỚI RỘNG PHÒNG KHI HẾT CHỖ GẮN BẢNG
 // ========================================================
+function rebuildArchitecture() {
+  buildingGroup.clear();
 
-// --- A. SẢNH CHÍNH (GRAND SALON D'HONNEUR: X [-14, 14], Z [-12, 12]) ---
-addSolidWall(0, H / 2, 12, 28, H, T);     // Tường Nam
-addSolidWall(-8, H / 2, -12, 12, H, T);  // Tường Bắc-Trái
-addSolidWall(0, 5.1, -12, 4.0, 1.8, T);  // Lintel trên cửa 1
-addSolidWall(8, H / 2, -12, 12, H, T);   // Tường Bắc-Phải
+  const eL = getRoomExp('lobby');
+  const e1 = getRoomExp('1');
+  const e2 = getRoomExp('2');
+  const e3 = getRoomExp('3');
+  const e4 = getRoomExp('4');
+  const e5 = getRoomExp('5');
 
-// Trục tường Đông (x = 14): nối tiếp khít từ Z = -38 đến Z = +23, KHÔNG chồng lấn
-addSolidWall(14, H / 2, -25, T, H, 26);     // Z [-38, -12]: Tường Đông P1 & vách Tây-Bắc P2
-addSolidWall(14, H / 2, -10.25, T, H, 3.5); // Z [-12, -8.5]: Tường Đông-Bắc Sảnh
-addSolidWall(14, 5.1, -6.5, T, 1.8, 4.0);   // Z [-8.5, -4.5]: Lintel cửa 2
-addSolidWall(14, H / 2, 0, T, H, 9.0);      // Z [-4.5, +4.5]: Tường Đông giữa (ngăn Sảnh với P2 & P3)
-addSolidWall(14, 5.1, 6.5, T, 1.8, 4.0);    // Z [+4.5, +8.5]: Lintel cửa 3
-addSolidWall(14, H / 2, 15.75, T, H, 14.5); // Z [+8.5, +23]: Tường Đông-Nam Sảnh & vách Tây P3
+  const pw = ROOM_CONFIG.portalWidth;
+  const halfPW = pw / 2;
 
-// Trục tường Tây (x = -14): nối tiếp khít từ Z = -38 đến Z = +23, KHÔNG chồng lấn
-addSolidWall(-14, H / 2, -25, T, H, 26);     // Z [-38, -12]: Tường Tây P1 & vách Đông-Bắc P5
-addSolidWall(-14, H / 2, -10.25, T, H, 3.5); // Z [-12, -8.5]: Tường Tây-Bắc Sảnh
-addSolidWall(-14, 5.1, -6.5, T, 1.8, 4.0);   // Z [-8.5, -4.5]: Lintel cửa 5
-addSolidWall(-14, H / 2, 0, T, H, 9.0);      // Z [-4.5, +4.5]: Tường Tây giữa (ngăn Sảnh với P4 & P5)
-addSolidWall(-14, 5.1, 6.5, T, 1.8, 4.0);    // Z [+4.5, +8.5]: Lintel cửa 4
-addSolidWall(-14, H / 2, 15.75, T, H, 14.5); // Z [+8.5, +23]: Tường Tây-Nam Sảnh & vách Đông P4
+  // Ánh sáng & Ghế cho 6 khu vực
+  addFrenchLighting(0, eL / 2);
+  addFrenchLighting(0, -HL - R1_L / 2 - e1 / 2);
+  addFrenchLighting(HW + SD / 2 + e2 / 2, -SG - SW / 2);
+  addFrenchLighting(HW + SD / 2 + e3 / 2, SG + SW / 2);
+  addFrenchLighting(-HW - SD / 2 - e4 / 2, SG + SW / 2);
+  addFrenchLighting(-HW - SD / 2 - e5 / 2, -SG - SW / 2);
 
-addPortalTrim(0, -12, 0, 4.0, 4.2);
-addPortalTrim(14, -6.5, Math.PI / 2, 4.0, 4.2);
-addPortalTrim(14, 6.5, Math.PI / 2, 4.0, 4.2);
-addPortalTrim(-14, -6.5, Math.PI / 2, 4.0, 4.2);
-addPortalTrim(-14, 6.5, Math.PI / 2, 4.0, 4.2);
+  addFrenchBench(0, 0, 0);
+  addFrenchBench(0, -HL - R1_L / 2, 0);
+  addFrenchBench(HW + SD / 2, -SG - SW / 2, Math.PI / 2);
+  addFrenchBench(HW + SD / 2, SG + SW / 2, Math.PI / 2);
+  addFrenchBench(-HW - SD / 2, SG + SW / 2, Math.PI / 2);
+  addFrenchBench(-HW - SD / 2, -SG - SW / 2, Math.PI / 2);
 
-// --- B. PHÒNG 1: TRÍ TUỆ NHÂN TẠO (X [-14,14], Z [-38,-12]) ---
-addSolidWall(0, H / 2, -38, 28, H, T);   // Tường Bắc-Chính
+  // --- A. SẢNH CHÍNH (X [-HW, HW], Z [-HL, HL + eL]) ---
+  addSolidWall(0, H / 2, HL + eL, ROOM_CONFIG.hallWidth, H, T);  // Tường Nam
+  const northSideLen = HW - halfPW;
+  addSolidWall(-halfPW - northSideLen / 2, H / 2, -HL, northSideLen, H, T); // Tường Bắc-Trái
+  addSolidWall(0, 5.1, -HL, pw, 1.8, T);                                     // Lintel cửa 1
+  addSolidWall(halfPW + northSideLen / 2, H / 2, -HL, northSideLen, H, T);  // Tường Bắc-Phải
 
-// --- C. PHÒNG 2: VŨ TRỤ (X [14,42], Z [-23,-1]) ---
-addSolidWall(28, H / 2, -23, 28, H, T);  // Tường Bắc P2
-addSolidWall(42, H / 2, -12, T, H, 22);  // Tường Đông-Chính P2
-addSolidWall(28, H / 2, -1, 28, H, T);   // Tường Nam P2
+  // Trục tường Đông & Tây (x = ±HW) nối tiếp khít từ -HL - R1_L - e1 đến max(SG + SW, HL + eL)
+  const topWallStart = -HL - R1_L - e1;
+  const topWallEnd = -Z_PORTAL - halfPW;
+  const topWallLen = topWallEnd - topWallStart;
+  const topWallCenterZ = (topWallStart + topWallEnd) / 2;
 
-// --- D. PHÒNG 3: ROBOT HỌC (X [14,42], Z [1,23]) ---
-addSolidWall(28, H / 2, 1, 28, H, T);    // Tường Bắc P3
-addSolidWall(42, H / 2, 12, T, H, 22);   // Tường Đông-Chính P3
-addSolidWall(28, H / 2, 23, 28, H, T);   // Tường Nam P3
+  const midPillarLen = 2 * Z_PORTAL - pw;
 
-// --- E. PHÒNG 4: CÔNG NGHỆ SINH HỌC (X [-42,-14], Z [1,23]) ---
-addSolidWall(-28, H / 2, 1, 28, H, T);   // Tường Bắc P4
-addSolidWall(-42, H / 2, 12, T, H, 22);  // Tường Tây-Chính P4
-addSolidWall(-28, H / 2, 23, 28, H, T);  // Tường Nam P4
+  const bottomWallStart = Z_PORTAL + halfPW;
+  const bottomWallEnd = Math.max(SG + SW, HL + eL);
+  const bottomWallLen = bottomWallEnd - bottomWallStart;
+  const bottomWallCenterZ = (bottomWallStart + bottomWallEnd) / 2;
 
-// --- F. PHÒNG 5: NĂNG LƯỢNG & LƯỢNG TỬ (X [-42,-14], Z [-23,-1]) ---
-addSolidWall(-28, H / 2, -23, 28, H, T); // Tường Bắc P5
-addSolidWall(-42, H / 2, -12, T, H, 22); // Tường Tây-Chính P5
-addSolidWall(-28, H / 2, -1, 28, H, T);  // Tường Nam P5
+  [-HW, HW].forEach(xAxis => {
+    addSolidWall(xAxis, H / 2, topWallCenterZ, T, H, topWallLen);
+    addSolidWall(xAxis, 5.1, -Z_PORTAL, T, 1.8, pw);
+    addSolidWall(xAxis, H / 2, 0, T, H, midPillarLen);
+    addSolidWall(xAxis, 5.1, Z_PORTAL, T, 1.8, pw);
+    addSolidWall(xAxis, H / 2, bottomWallCenterZ, T, H, bottomWallLen);
+  });
+
+  addPortalTrim(0, -HL, 0, pw, 4.2);
+  addPortalTrim(HW, -Z_PORTAL, Math.PI / 2, pw, 4.2);
+  addPortalTrim(HW, Z_PORTAL, Math.PI / 2, pw, 4.2);
+  addPortalTrim(-HW, -Z_PORTAL, Math.PI / 2, pw, 4.2);
+  addPortalTrim(-HW, Z_PORTAL, Math.PI / 2, pw, 4.2);
+
+  // --- B. PHÒNG 1 (X [-HW, HW], Z [-HL - R1_L - e1, -HL]) ---
+  addSolidWall(0, H / 2, -HL - R1_L - e1, ROOM_CONFIG.hallWidth, H, T);
+
+  // --- C. PHÒNG 2 (X [HW, HW + SD + e2], Z [-SG - SW, -SG]) ---
+  addSolidWall(HW + (SD + e2) / 2, H / 2, -SG - SW, SD + e2, H, T);
+  addSolidWall(HW + SD + e2, H / 2, -SG - SW / 2, T, H, SW);
+  addSolidWall(HW + (SD + e2) / 2, H / 2, -SG, SD + e2, H, T);
+
+  // --- D. PHÒNG 3 (X [HW, HW + SD + e3], Z [SG, SG + SW]) ---
+  addSolidWall(HW + (SD + e3) / 2, H / 2, SG, SD + e3, H, T);
+  addSolidWall(HW + SD + e3, H / 2, SG + SW / 2, T, H, SW);
+  addSolidWall(HW + (SD + e3) / 2, H / 2, SG + SW, SD + e3, H, T);
+
+  // --- E. PHÒNG 4 (X [-HW - SD - e4, -HW], Z [SG, SG + SW]) ---
+  addSolidWall(-HW - (SD + e4) / 2, H / 2, SG, SD + e4, H, T);
+  addSolidWall(-HW - SD - e4, H / 2, SG + SW / 2, T, H, SW);
+  addSolidWall(-HW - (SD + e4) / 2, H / 2, SG + SW, SD + e4, H, T);
+
+  // --- F. PHÒNG 5 (X [-HW - SD - e5, -HW], Z [-SG - SW, -SG]) ---
+  addSolidWall(-HW - (SD + e5) / 2, H / 2, -SG - SW, SD + e5, H, T);
+  addSolidWall(-HW - SD - e5, H / 2, -SG - SW / 2, T, H, SW);
+  addSolidWall(-HW - (SD + e5) / 2, H / 2, -SG, SD + e5, H, T);
+}
+rebuildArchitecture();
 
 // ========================================================
 // 5. BIỂN HIỆU ĐỒNG THAU CHỈ DẪN TRÊN CÁC CỔNG VÒM TỪ SẢNH
@@ -726,23 +1004,89 @@ function createFrenchPlaque(title, subtitle, x, y, z, rotY) {
       frenchGoldMat
     ]
   );
-  // Đặt nổi an toàn trên trán cửa vòm, hướng về người xem
+  // Đặt nổi an toàn trên trán cửa vòm, hướng về người xem (gắn vào scene để không bị xóa khi nới phòng)
   plaqueMesh.position.set(x, y, z);
   plaqueMesh.rotation.y = rotY;
-  buildingGroup.add(plaqueMesh);
+  scene.add(plaqueMesh);
 }
 
 // 5 Biển hiệu trang trọng trên 5 lối vào từ Sảnh Chính:
-createFrenchPlaque('SALLE 1', 'Trí Tuệ Nhân Tạo & Siêu Máy Tính', 0, 4.8, -11.72, 0);
-createFrenchPlaque('SALLE 2', 'Vũ Trụ & Thiên Văn Học', 13.72, 4.8, -6.5, -Math.PI / 2);
-createFrenchPlaque('SALLE 3', 'Robot Học & Tự Động Hóa', 13.72, 4.8, 6.5, -Math.PI / 2);
-createFrenchPlaque('SALLE 4', 'Công Nghệ Sinh Học & Y Tế', -13.72, 4.8, 6.5, Math.PI / 2);
-createFrenchPlaque('SALLE 5', 'Năng Lượng Xanh & Lượng Tử', -13.72, 4.8, -6.5, Math.PI / 2);
+createFrenchPlaque('ROOM 1', 'Big Data', 0, 4.8, -HL + WALL_INSET, 0);
+createFrenchPlaque('ROOM 2', '3D Printing Technology', HW - WALL_INSET, 4.8, -Z_PORTAL, -Math.PI / 2);
+createFrenchPlaque('ROOM 3', 'Gene Technology', HW - WALL_INSET, 4.8, Z_PORTAL, -Math.PI / 2);
+createFrenchPlaque('ROOM 4', 'Neurotechnology', -HW + WALL_INSET, 4.8, Z_PORTAL, Math.PI / 2);
+createFrenchPlaque('ROOM 5', 'Internet of Things (IoT)', -HW + WALL_INSET, 4.8, -Z_PORTAL, Math.PI / 2);
 
 // ========================================================
 // 6. TẤM BẢNG TRIỂN LÃM ĐỘ PHÂN GIẢI CAO 2048X2048 (SIÊU NÉT, KHÔNG GLITCH)
 // ========================================================
 const textureLoader = new THREE.TextureLoader();
+
+function createFallbackArtTexture(label = 'Image Unavailable') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0d1726';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(20, 20, 472, 472);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 26px "Georgia", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 256, 256);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+function applyTexSettings(tex) {
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+// Tải ảnh an toàn cho WebGL: tự động qua CORS proxy nếu server gốc chặn Access-Control-Allow-Origin
+function loadSafeTexture(url, targetMat) {
+  if (!url) {
+    targetMat.map = createFallbackArtTexture();
+    targetMat.needsUpdate = true;
+    return;
+  }
+
+  const isLocalOrData = url.startsWith('data:') || url.startsWith('blob:') || url.startsWith('/');
+  const onSuccess = (tex) => {
+    targetMat.map = applyTexSettings(tex);
+    targetMat.needsUpdate = true;
+  };
+
+  textureLoader.load(
+    url,
+    onSuccess,
+    undefined,
+    () => {
+      if (isLocalOrData || url.includes('wsrv.nl')) {
+        targetMat.map = createFallbackArtTexture();
+        targetMat.needsUpdate = true;
+        return;
+      }
+      const proxiedUrl = `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=1200&output=jpg`;
+      textureLoader.load(
+        proxiedUrl,
+        onSuccess,
+        undefined,
+        () => {
+          targetMat.map = createFallbackArtTexture();
+          targetMat.needsUpdate = true;
+        }
+      );
+    }
+  );
+}
 const interactiveBoards = [];
 const activeBoardObjects = [];
 
@@ -789,15 +1133,15 @@ function drawFrenchArtPlaqueText(title, desc, roomTitle) {
   drawRivet(52, 1996);
   drawRivet(1996, 1996);
 
-  // Quốc hiệu & Tiêu đề bảo tàng Pháp
+  // Quốc hiệu & Tiêu đề bảo tàng
   ctx.fillStyle = '#ffd580';
   ctx.font = 'bold 50px "Didot", "Cinzel", "Georgia", serif';
-  ctx.fillText('RÉPUBLIQUE FRANÇAISE • MUSÉE NATIONAL DES SCIENCES', 100, 150);
+  ctx.fillText('SCIENCE & TECHNOLOGY MUSEUM • EXHIBITION', 100, 150);
 
   // Tên gian phòng
   ctx.fillStyle = '#93c5fd';
   ctx.font = 'italic 56px "Garamond", "Georgia", serif';
-  ctx.fillText(roomTitle ? roomTitle.toUpperCase() : 'SALLE D’EXPOSITION', 100, 235);
+  ctx.fillText(roomTitle ? roomTitle.toUpperCase() : 'EXHIBITION HALL', 100, 235);
 
   // Đường gờ chỉ phân cách mạ vàng
   ctx.strokeStyle = '#d4af37';
@@ -833,7 +1177,7 @@ function drawFrenchArtPlaqueText(title, desc, roomTitle) {
 
   ctx.fillStyle = '#60a5fa';
   ctx.font = 'italic bold 52px sans-serif';
-  ctx.fillText('🔍 Nhấp chuột (hoặc bấm phím E) để đọc toàn văn bài viết & phóng to ảnh', 140, 1928);
+  ctx.fillText('🔍 Click (or press E) to read full article & zoom image', 140, 1928);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -844,24 +1188,29 @@ function drawFrenchArtPlaqueText(title, desc, roomTitle) {
 }
 
 function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-  const words = text.split(' ');
-  let line = '';
-  for (let n = 0; n < words.length; n++) {
-    const testLine = line + words[n] + ' ';
-    const metrics = ctx.measureText(testLine);
-    if (metrics.width > maxWidth && n > 0) {
-      ctx.fillText(line, x, y);
-      line = words[n] + ' ';
-      y += lineHeight;
-      if (y > 1800) {
-        ctx.fillText('...', x, y);
-        break;
+  const paragraphs = String(text || '').split('\n');
+  for (let p = 0; p < paragraphs.length; p++) {
+    const words = paragraphs[p].split(' ');
+    let line = '';
+    for (let n = 0; n < words.length; n++) {
+      const testLine = line + words[n] + ' ';
+      const metrics = ctx.measureText(testLine);
+      if (metrics.width > maxWidth && n > 0) {
+        ctx.fillText(line, x, y);
+        line = words[n] + ' ';
+        y += lineHeight;
+        if (y > 1800) {
+          ctx.fillText('...', x, y);
+          return;
+        }
+      } else {
+        line = testLine;
       }
-    } else {
-      line = testLine;
     }
+    ctx.fillText(line, x, y);
+    y += lineHeight;
+    if (y > 1800) return;
   }
-  ctx.fillText(line, x, y);
 }
 
 function spawnBoard(boardData) {
@@ -904,16 +1253,11 @@ function spawnBoard(boardData) {
   group.add(innerGoldBevel);
 
   // 3. TÁC PHẨM TRANH NGHỆ THUẬT ĐỘ PHÂN GIẢI CAO
-  const imgTex = textureLoader.load(boardData.img);
-  imgTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  imgTex.minFilter = THREE.LinearFilter;
-  imgTex.magFilter = THREE.LinearFilter;
-  imgTex.generateMipmaps = false;
-
-  const imgMat = new THREE.MeshBasicMaterial({ map: imgTex });
+  const imgMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   imgMat.polygonOffset = true;
   imgMat.polygonOffsetFactor = -1;
   imgMat.polygonOffsetUnits = -1;
+  loadSafeTexture(boardData.img, imgMat);
 
   const imgMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.6), imgMat);
   imgMesh.position.set(-0.96, 0, 0.112);
@@ -957,6 +1301,24 @@ function reloadAllBoards() {
 }
 reloadAllBoards();
 
+// Đồng bộ dữ liệu bảo tàng từ Supabase khi khởi động
+async function initMuseumFromCloud() {
+  if (!isSupabaseEnabled) return;
+  const cloudData = await loadMuseumStateFromDB();
+  if (cloudData && Array.isArray(cloudData.boards) && cloudData.rooms) {
+    museumData = sanitizeMuseumData(cloudData);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(museumData));
+    } catch (_) {}
+    rebuildArchitecture();
+    reloadAllBoards();
+  } else {
+    // Lần đầu tiên chưa có dữ liệu trên DB -> đẩy dữ liệu mẫu lên
+    await saveMuseumStateToDB(museumData);
+  }
+}
+initMuseumFromCloud();
+
 // ========================================================
 // 7. ĐIỀU KHIỂN & SỰ KIỆN POINTERLOCK
 // ========================================================
@@ -967,7 +1329,73 @@ const crosshair = document.getElementById('crosshair');
 
 let isModalOpen = false;
 let isAdmin = false;
+let isLoggedIn = false;
 let silentUnlock = false; // Dùng Alt để thoát con trỏ im lặng (không hiện start screen)
+
+// ========================================================
+// 7B. MÀN HÌNH LOGIN (F5 LUÔN YÊU CẦU LOGIN LẠI)
+// ========================================================
+sessionStorage.removeItem('museum_user_role');
+sessionStorage.removeItem('museum_username');
+
+const loginScreen = document.getElementById('login-screen');
+const loginForm = document.getElementById('login-form');
+const loginUsernameInput = document.getElementById('login-username');
+const loginPasswordInput = document.getElementById('login-password');
+const loginErrorBox = document.getElementById('login-error');
+const loginSubmitBtn = document.getElementById('login-submit-btn');
+const guestLoginBtn = document.getElementById('guest-login-btn');
+const hudTopRight = document.getElementById('hud-top-right');
+
+function applyUserRole(role, username = 'guest') {
+  sessionStorage.setItem('museum_user_role', role);
+  sessionStorage.setItem('museum_username', username);
+
+  const toggleEl = document.getElementById('admin-toggle');
+  const toolsEl = document.getElementById('admin-tools');
+
+  if (role === 'admin') {
+    if (hudTopRight) hudTopRight.style.display = 'flex';
+    if (toggleEl) toggleEl.disabled = false;
+  } else {
+    isAdmin = false;
+    if (toggleEl) {
+      toggleEl.checked = false;
+      toggleEl.disabled = true;
+    }
+    if (toolsEl) toolsEl.classList.remove('active');
+    if (hudTopRight) hudTopRight.style.display = 'none';
+  }
+}
+
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  loginErrorBox.style.display = 'none';
+  loginSubmitBtn.disabled = true;
+  loginSubmitBtn.textContent = 'Checking...';
+
+  const res = await loginUserInDB(loginUsernameInput.value, loginPasswordInput.value);
+
+  loginSubmitBtn.disabled = false;
+  loginSubmitBtn.textContent = 'Login';
+
+  if (res.ok) {
+    applyUserRole(res.role, res.username);
+    isLoggedIn = true;
+    loginScreen.style.display = 'none';
+    showToast(`Signed in as ${res.username} (${res.role.toUpperCase()})`);
+  } else {
+    loginErrorBox.textContent = res.error || 'Invalid username or password.';
+    loginErrorBox.style.display = 'block';
+  }
+});
+
+guestLoginBtn.addEventListener('click', () => {
+  applyUserRole('guest', 'guest');
+  isLoggedIn = true;
+  loginScreen.style.display = 'none';
+  showToast('Entered as Guest (View Only).');
+});
 
 const keys = {};
 function resetAllKeys() {
@@ -975,6 +1403,7 @@ function resetAllKeys() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (!isLoggedIn) return;
   keys[e.code] = true;
   if (e.key) keys[e.key.toLowerCase()] = true;
 
@@ -1019,6 +1448,7 @@ controls.addEventListener('unlock', () => {
 });
 
 startScreen.addEventListener('click', (e) => {
+  if (!isLoggedIn) return;
   if (e.target.closest('#hud-panel') || e.target.closest('#hud-pill-btn') || e.target.closest('#hud-top-right')) return;
   try {
     controls.lock();
@@ -1028,7 +1458,9 @@ startScreen.addEventListener('click', (e) => {
 });
 
 window.addEventListener('click', (e) => {
+  if (!isLoggedIn) return;
   if (
+    e.target.closest('#login-screen') ||
     e.target.closest('#modal') ||
     e.target.closest('#hud-panel') ||
     e.target.closest('#hud-pill-btn') ||
@@ -1067,38 +1499,47 @@ window.addEventListener('click', (e) => {
 // 8. KIỂM TRA VA CHẠM THỰC TẾ: TỪNG PHÒNG RIÊNG & CỬA THÔNG NỐI
 // ========================================================
 function isInsideMuseum(x, z) {
-  // 1. SẢNH CHÍNH (Grand Salon d'Honneur: X [-13.6, 13.6], Z [-11.6, 11.6])
-  if (x >= -13.6 && x <= 13.6 && z >= -11.6 && z <= 11.6) return true;
+  const eL = getRoomExp('lobby');
+  const e1 = getRoomExp('1');
+  const e2 = getRoomExp('2');
+  const e3 = getRoomExp('3');
+  const e4 = getRoomExp('4');
+  const e5 = getRoomExp('5');
+  const m = 0.4; // Khoảng đệm tường
+  const hp = ROOM_CONFIG.portalWidth / 2 - 0.1;
 
-  // CỬA BẮC THÔNG SANG PHÒNG 1: X [-1.9, 1.9], Z [-12.5, -11.5]
-  if (x >= -1.9 && x <= 1.9 && z >= -12.5 && z <= -11.5) return true;
+  // 1. SẢNH CHÍNH
+  if (x >= -HW + m && x <= HW - m && z >= -HL + m && z <= HL + eL - m) return true;
 
-  // 2. PHÒNG 1 (Salle 1: X [-13.6, 13.6], Z [-37.6, -12.4])
-  if (x >= -13.6 && x <= 13.6 && z >= -37.6 && z <= -12.4) return true;
+  // CỬA BẮC THÔNG SANG PHÒNG 1
+  if (x >= -hp && x <= hp && z >= -HL - 0.5 && z <= -HL + 0.5) return true;
 
-  // CỬA ĐÔNG-BẮC THÔNG SANG PHÒNG 2: X [13.5, 14.5], Z [-8.4, -4.6]
-  if (x >= 13.5 && x <= 14.5 && z >= -8.4 && z <= -4.6) return true;
+  // 2. PHÒNG 1
+  if (x >= -HW + m && x <= HW - m && z >= -HL - R1_L - e1 + m && z <= -HL - m) return true;
 
-  // 3. PHÒNG 2 (Salle 2: X [14.4, 41.6], Z [-22.6, -1.4])
-  if (x >= 14.4 && x <= 41.6 && z >= -22.6 && z <= -1.4) return true;
+  // CỬA ĐÔNG-BẮC THÔNG SANG PHÒNG 2
+  if (x >= HW - 0.5 && x <= HW + 0.5 && z >= -Z_PORTAL - hp && z <= -Z_PORTAL + hp) return true;
 
-  // CỬA ĐÔNG-NAM THÔNG SANG PHÒNG 3: X [13.5, 14.5], Z [4.6, 8.4]
-  if (x >= 13.5 && x <= 14.5 && z >= 4.6 && z <= 8.4) return true;
+  // 3. PHÒNG 2
+  if (x >= HW + m && x <= HW + SD + e2 - m && z >= -SG - SW + m && z <= -SG - m) return true;
 
-  // 4. PHÒNG 3 (Salle 3: X [14.4, 41.6], Z [1.4, 22.6])
-  if (x >= 14.4 && x <= 41.6 && z >= 1.4 && z <= 22.6) return true;
+  // CỬA ĐÔNG-NAM THÔNG SANG PHÒNG 3
+  if (x >= HW - 0.5 && x <= HW + 0.5 && z >= Z_PORTAL - hp && z <= Z_PORTAL + hp) return true;
 
-  // CỬA TÂY-NAM THÔNG SANG PHÒNG 4: X [-14.5, -13.5], Z [4.6, 8.4]
-  if (x >= -14.5 && x <= -13.5 && z >= 4.6 && z <= 8.4) return true;
+  // 4. PHÒNG 3
+  if (x >= HW + m && x <= HW + SD + e3 - m && z >= SG + m && z <= SG + SW - m) return true;
 
-  // 5. PHÒNG 4 (Salle 4: X [-41.6, -14.4], Z [1.4, 22.6])
-  if (x >= -41.6 && x <= -14.4 && z >= 1.4 && z <= 22.6) return true;
+  // CỬA TÂY-NAM THÔNG SANG PHÒNG 4
+  if (x >= -HW - 0.5 && x <= -HW + 0.5 && z >= Z_PORTAL - hp && z <= Z_PORTAL + hp) return true;
 
-  // CỬA TÂY-BẮC THÔNG SANG PHÒNG 5: X [-14.5, -13.5], Z [-8.4, -4.6]
-  if (x >= -14.5 && x <= -13.5 && z >= -8.4 && z <= -4.6) return true;
+  // 5. PHÒNG 4
+  if (x >= -HW - SD - e4 + m && x <= -HW - m && z >= SG + m && z <= SG + SW - m) return true;
 
-  // 6. PHÒNG 5 (Salle 5: X [-41.6, -14.4], Z [-22.6, -1.4])
-  if (x >= -41.6 && x <= -14.4 && z >= -22.6 && z <= -1.4) return true;
+  // CỬA TÂY-BẮC THÔNG SANG PHÒNG 5
+  if (x >= -HW - 0.5 && x <= -HW + 0.5 && z >= -Z_PORTAL - hp && z <= -Z_PORTAL + hp) return true;
+
+  // 6. PHÒNG 5
+  if (x >= -HW - SD - e5 + m && x <= -HW - m && z >= -SG - SW + m && z <= -SG - m) return true;
 
   return false;
 }
@@ -1112,14 +1553,14 @@ function updateRoomHUD() {
   const z = camera.position.z;
   let activeId = 'lobby';
 
-  if (z < -12) {
-    activeId = '1'; // Salle 1
-  } else if (x > 14) {
-    if (z < 0) activeId = '2'; // Salle 2
-    else activeId = '3'; // Salle 3
-  } else if (x < -14) {
-    if (z > 0) activeId = '4'; // Salle 4
-    else activeId = '5'; // Salle 5
+  if (z < -HL) {
+    activeId = '1'; // Room 1
+  } else if (x > HW) {
+    if (z < 0) activeId = '2'; // Room 2
+    else activeId = '3'; // Room 3
+  } else if (x < -HW) {
+    if (z > 0) activeId = '4'; // Room 4
+    else activeId = '5'; // Room 5
   } else {
     activeId = 'lobby'; // Grand Salon
   }
@@ -1151,7 +1592,7 @@ tpButtons.forEach(btn => {
       else if (rId === '4') camera.rotation.set(0, Math.PI / 2, 0);
       else if (rId === '5') camera.rotation.set(0, Math.PI / 2, 0);
       else camera.rotation.set(0, 0, 0);
-      showToast(`Đã chuyển đến: ${room.name}`);
+      showToast(`Navigated to: ${room.name}`);
     }
   });
 });
@@ -1237,9 +1678,24 @@ modal.addEventListener('click', (e) => {
   }
 });
 
-editImgFile.addEventListener('change', (e) => {
+editImgFile.addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+
+  if (isSupabaseEnabled) {
+    saveBtn.disabled = true;
+    showToast('Uploading image to Supabase Storage...');
+    const res = await uploadMuseumImage(file);
+    saveBtn.disabled = false;
+    if (res.ok && res.url) {
+      modalImg.src = res.url;
+      editImgUrl.value = res.url;
+      showToast('Image uploaded to cloud successfully!');
+      return;
+    }
+    showToast('Upload failed, saving image locally.');
+  }
+
   const reader = new FileReader();
   reader.onload = (ev) => {
     modalImg.src = ev.target.result;
@@ -1260,14 +1716,20 @@ saveBtn.addEventListener('click', (e) => {
 
   const target = museumData.boards.find(b => b.id === activeBoardItem.id);
   if (target) {
-    target.roomId = editRoomSelect.value;
-    target.title = editTitleInput.value.trim() || 'Chưa đặt tiêu đề';
-    target.desc = editDescInput.value.trim() || 'Chưa có thông tin mô tả.';
+    const nextRoomId = editRoomSelect.value;
+    if (target.roomId !== nextRoomId) {
+      const slot = allocateWallSlotForRoom(nextRoomId);
+      target.pos = slot.pos;
+      target.rotY = slot.rotY;
+    }
+    target.roomId = nextRoomId;
+    target.title = editTitleInput.value.trim() || 'Untitled';
+    target.desc = editDescInput.value.trim() || 'No description provided.';
     target.img = editImgUrl.value.trim() || target.img;
 
     saveMuseumData();
     reloadAllBoards();
-    showToast('Đã lưu thay đổi bảng thông tin thành công!');
+    showToast('Board changes saved successfully!');
   }
   closeModal();
 });
@@ -1275,11 +1737,11 @@ saveBtn.addEventListener('click', (e) => {
 deleteBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   if (!activeBoardItem) return;
-  if (confirm(`Bạn có chắc muốn xóa bảng "${activeBoardItem.title}"?`)) {
+  if (confirm(`Are you sure you want to delete the board "${activeBoardItem.title}"?`)) {
     museumData.boards = museumData.boards.filter(b => b.id !== activeBoardItem.id);
     saveMuseumData();
     reloadAllBoards();
-    showToast('Đã xóa bảng thông tin.');
+    showToast('Board deleted.');
     closeModal();
   }
 });
@@ -1296,36 +1758,152 @@ const importFile = document.getElementById('import-file');
 const resetDefaultBtn = document.getElementById('reset-default-btn');
 
 adminToggle.addEventListener('change', (e) => {
+  if (sessionStorage.getItem('museum_user_role') !== 'admin') {
+    isAdmin = false;
+    e.target.checked = false;
+    return;
+  }
   isAdmin = e.target.checked;
   if (isAdmin) {
     adminTools.classList.add('active');
-    showToast('Đã BẬT Admin! Nhấp vào bất kỳ bảng nào để chỉnh sửa.');
+    showToast('Admin mode ON! Click any board to edit.');
   } else {
     adminTools.classList.remove('active');
-    showToast('Đã TẮT Admin. Đang ở chế độ Khách tham quan.');
+    showToast('Admin mode OFF. Viewing as visitor.');
   }
 });
+
+// Tìm vị trí trống gắn sát tường cho bảng mới; nếu phòng hết chỗ sẽ tự động nới rộng +8m
+function getWallSegmentsForRoom(roomId) {
+  const e = getRoomExp(roomId);
+  const pw = ROOM_CONFIG.portalWidth;
+  const halfPW = pw / 2;
+  if (roomId === 'lobby') {
+    const segs = [
+      { axis: 'x', fixed: HL + e - WALL_INSET, rotY: Math.PI, min: -HW + 2.5, max: HW - 2.5 },
+      { axis: 'x', fixed: -HL + WALL_INSET, rotY: 0, min: -HW + 2.5, max: -halfPW - 2.5 },
+      { axis: 'x', fixed: -HL + WALL_INSET, rotY: 0, min: halfPW + 2.5, max: HW - 2.5 },
+      { axis: 'z', fixed: HW - WALL_INSET, rotY: -Math.PI / 2, min: -Z_PORTAL + halfPW + 1.5, max: Z_PORTAL - halfPW - 1.5 },
+      { axis: 'z', fixed: -HW + WALL_INSET, rotY: Math.PI / 2, min: -Z_PORTAL + halfPW + 1.5, max: Z_PORTAL - halfPW - 1.5 }
+    ];
+    if (e > 0) {
+      segs.push(
+        { axis: 'z', fixed: HW - WALL_INSET, rotY: -Math.PI / 2, min: Z_PORTAL + halfPW + 1.5, max: HL + e - 2.0 },
+        { axis: 'z', fixed: -HW + WALL_INSET, rotY: Math.PI / 2, min: Z_PORTAL + halfPW + 1.5, max: HL + e - 2.0 }
+      );
+    }
+    return segs;
+  }
+  if (roomId === '1') {
+    return [
+      { axis: 'x', fixed: -HL - R1_L - e + WALL_INSET, rotY: 0, min: -HW + 2.5, max: HW - 2.5 },
+      { axis: 'z', fixed: -HW + WALL_INSET, rotY: Math.PI / 2, min: -HL - R1_L - e + 2.5, max: -HL - 2.5 },
+      { axis: 'z', fixed: HW - WALL_INSET, rotY: -Math.PI / 2, min: -HL - R1_L - e + 2.5, max: -HL - 2.5 }
+    ];
+  }
+  if (roomId === '2') {
+    return [
+      { axis: 'z', fixed: HW + SD + e - WALL_INSET, rotY: -Math.PI / 2, min: -SG - SW + 2.5, max: -SG - 2.5 },
+      { axis: 'x', fixed: -SG - SW + WALL_INSET, rotY: 0, min: HW + 2.5, max: HW + SD + e - 2.5 },
+      { axis: 'x', fixed: -SG - WALL_INSET, rotY: Math.PI, min: HW + 2.5, max: HW + SD + e - 2.5 }
+    ];
+  }
+  if (roomId === '3') {
+    return [
+      { axis: 'z', fixed: HW + SD + e - WALL_INSET, rotY: -Math.PI / 2, min: SG + 2.5, max: SG + SW - 2.5 },
+      { axis: 'x', fixed: SG + WALL_INSET, rotY: 0, min: HW + 2.5, max: HW + SD + e - 2.5 },
+      { axis: 'x', fixed: SG + SW - WALL_INSET, rotY: Math.PI, min: HW + 2.5, max: HW + SD + e - 2.5 }
+    ];
+  }
+  if (roomId === '4') {
+    return [
+      { axis: 'z', fixed: -HW - SD - e + WALL_INSET, rotY: Math.PI / 2, min: SG + 2.5, max: SG + SW - 2.5 },
+      { axis: 'x', fixed: SG + WALL_INSET, rotY: 0, min: -HW - SD - e + 2.5, max: -HW - 2.5 },
+      { axis: 'x', fixed: SG + SW - WALL_INSET, rotY: Math.PI, min: -HW - SD - e + 2.5, max: -HW - 2.5 }
+    ];
+  }
+  // Phòng 5
+  return [
+    { axis: 'z', fixed: -HW - SD - e + WALL_INSET, rotY: Math.PI / 2, min: -SG - SW + 2.5, max: -SG - 2.5 },
+    { axis: 'x', fixed: -SG - SW + WALL_INSET, rotY: 0, min: -HW - SD - e + 2.5, max: -HW - 2.5 },
+    { axis: 'x', fixed: -SG - WALL_INSET, rotY: Math.PI, min: -HW - SD - e + 2.5, max: -HW - 2.5 }
+  ];
+}
+
+function findAvailableSlot(roomId) {
+  const segs = getWallSegmentsForRoom(roomId);
+  const existing = museumData.boards.filter(b => b.roomId === roomId);
+
+  for (const seg of segs) {
+    const start = seg.min + 2.0;
+    const end = seg.max - 2.0;
+    if (start > end) continue;
+
+    for (let t = start; t <= end + 0.01; t += 0.5) {
+      const cx = seg.axis === 'x' ? t : seg.fixed;
+      const cz = seg.axis === 'z' ? t : seg.fixed;
+
+      const blocked = existing.some(b => {
+        const dx = b.pos[0] - cx;
+        const dz = b.pos[2] - cz;
+        return Math.hypot(dx, dz) < 4.7;
+      });
+      if (!blocked) {
+        return { pos: [Number(cx.toFixed(2)), 2.3, Number(cz.toFixed(2))], rotY: seg.rotY };
+      }
+    }
+  }
+  return null;
+}
+
+function expandRoomAndShiftEndWallBoards(roomId, step = 8) {
+  if (!museumData.roomExpansion) {
+    museumData.roomExpansion = { lobby: 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
+  }
+  const oldE = getRoomExp(roomId);
+  museumData.roomExpansion[roomId] = oldE + step;
+
+  // Dịch các bảng đang gắn trên bức tường ngoài cùng bị đẩy ra theo bước nới rộng
+  museumData.boards.forEach(b => {
+    if (b.roomId !== roomId) return;
+    if (roomId === 'lobby' && Math.abs(b.pos[2] - (HL + oldE - WALL_INSET)) < 0.6) b.pos[2] += step;
+    if (roomId === '1' && Math.abs(b.pos[2] - (-HL - R1_L - oldE + WALL_INSET)) < 0.6) b.pos[2] -= step;
+    if ((roomId === '2' || roomId === '3') && Math.abs(b.pos[0] - (HW + SD + oldE - WALL_INSET)) < 0.6) b.pos[0] += step;
+    if ((roomId === '4' || roomId === '5') && Math.abs(b.pos[0] - (-HW - SD - oldE + WALL_INSET)) < 0.6) b.pos[0] -= step;
+  });
+
+  rebuildArchitecture();
+}
+
+function allocateWallSlotForRoom(roomId) {
+  let slot = findAvailableSlot(roomId);
+  let expanded = false;
+  let guard = 0;
+  while (!slot && guard < 10) {
+    expandRoomAndShiftEndWallBoards(roomId, 8);
+    expanded = true;
+    slot = findAvailableSlot(roomId);
+    guard++;
+  }
+  if (!slot) {
+    // Fallback an toàn (không bao giờ chạm tới)
+    return { pos: [0, 2.3, 11.72], rotY: Math.PI, expanded };
+  }
+  return { ...slot, expanded };
+}
 
 addBoardBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   const currentRoomId = updateRoomHUD();
   const room = museumData.rooms[currentRoomId];
 
-  let newPos = [room.pos[0], 2.3, room.pos[2] - 6];
-  let newRotY = 0;
-  if (currentRoomId === '2' || currentRoomId === '3') {
-    newPos = [room.pos[0] + 6, 2.3, room.pos[2]];
-    newRotY = -Math.PI / 2;
-  } else if (currentRoomId === '4' || currentRoomId === '5') {
-    newPos = [room.pos[0] - 6, 2.3, room.pos[2]];
-    newRotY = Math.PI / 2;
-  }
+  const { pos: newPos, rotY: newRotY, expanded } = allocateWallSlotForRoom(currentRoomId);
 
   const newBoard = {
     id: 'b-' + Date.now(),
     roomId: currentRoomId,
-    title: 'Đề tài mới tại ' + room.name,
-    desc: 'Nhập nội dung mô tả nguyên lý khoa học, ứng dụng thực tiễn hoặc công nghệ tiên tiến.',
+    title: 'New topic at ' + room.name,
+    desc: 'Enter a description of the technology, its principles, real-world applications, or scientific breakthroughs.',
     img: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&auto=format&fit=crop&q=85',
     pos: newPos,
     rotY: newRotY
@@ -1334,7 +1912,11 @@ addBoardBtn.addEventListener('click', (e) => {
   museumData.boards.push(newBoard);
   saveMuseumData();
   reloadAllBoards();
-  showToast('Đã thêm 1 bảng mới vào ' + room.name);
+  showToast(
+    expanded
+      ? `Room is full — automatically expanded ${room.name} and mounted board on a new wall!`
+      : `New board mounted on wall in ${room.name}`
+  );
   openBoardModal(newBoard);
 });
 
@@ -1347,7 +1929,7 @@ exportBtn.addEventListener('click', (e) => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  showToast('Đã xuất file JSON thành công!');
+  showToast('JSON data exported successfully!');
 });
 
 importBtnTrigger.addEventListener('click', (e) => {
@@ -1363,15 +1945,16 @@ importFile.addEventListener('change', (e) => {
     try {
       const parsed = JSON.parse(ev.target.result);
       if (parsed.boards && parsed.rooms) {
-        museumData = parsed;
+        museumData = sanitizeMuseumData(parsed);
         saveMuseumData();
+        rebuildArchitecture();
         reloadAllBoards();
-        showToast('Đã nạp lại dữ liệu thành công!');
+        showToast('Data imported successfully!');
       } else {
-        alert('File JSON không hợp lệ!');
+        alert('Invalid JSON file!');
       }
     } catch (err) {
-      alert('Lỗi đọc JSON: ' + err.message);
+      alert('JSON read error: ' + err.message);
     }
   };
   reader.readAsText(file);
@@ -1379,11 +1962,12 @@ importFile.addEventListener('change', (e) => {
 
 resetDefaultBtn.addEventListener('click', (e) => {
   e.stopPropagation();
-  if (confirm('Khôi phục về nội dung mẫu ban đầu của bảo tàng công nghệ?')) {
-    museumData = JSON.parse(JSON.stringify(DEFAULT_DATA));
+  if (confirm('Restore all content to the original museum defaults?')) {
+    museumData = sanitizeMuseumData(JSON.parse(JSON.stringify(DEFAULT_DATA)));
     saveMuseumData();
+    rebuildArchitecture();
     reloadAllBoards();
-    showToast('Đã khôi phục dữ liệu gốc!');
+    showToast('Data restored to defaults!');
   }
 });
 
