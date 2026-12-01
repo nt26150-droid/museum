@@ -67,8 +67,8 @@ const DEFAULT_DATA = {
     },
     '4': {
       id: '4',
-      name: 'Room 4: Neurotechnology',
-      desc: 'Explore brain-computer interfaces, neuroimaging, and nanoscale innovations.',
+      name: 'Room 4: Nanotechnology',
+      desc: 'Explore nanoscale engineering, molecular structures, and futuristic nano-applications.',
       pos: [-HW - SD / 2, 1.7, SG + SW / 2]
     },
     '5': {
@@ -93,7 +93,7 @@ const DEFAULT_DATA = {
       id: 'b-lobby-2',
       roomId: 'lobby',
       title: 'Exhibition Directory: 5 Galleries',
-      desc: '• North Portal: Room 1 — Big Data\n• Northeast Portal: Room 2 — 3D Printing Technology\n• Southeast Portal: Room 3 — Gene Technology\n• Southwest Portal: Room 4 — Neurotechnology\n• Northwest Portal: Room 5 — Internet of Things (IoT)',
+      desc: '• North Portal: Room 1 — Big Data\n• Northeast Portal: Room 2 — 3D Printing Technology\n• Southeast Portal: Room 3 — Gene Technology\n• Southwest Portal: Room 4 — Nanotechnology\n• Northwest Portal: Room 5 — Internet of Things (IoT)',
       img: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1200&auto=format&fit=crop&q=85',
       pos: [HW * 0.45, 2.3, HL - WALL_INSET],
       rotY: Math.PI
@@ -294,7 +294,7 @@ const DEFAULT_DATA = {
       rotY: Math.PI
     },
 
-    // --- ROOM 4: NEUROTECHNOLOGY (7 BOARDS) ---
+    // --- ROOM 4: NANOTECHNOLOGY (7 BOARDS) ---
     {
       id: 'b-4-1',
       roomId: '4',
@@ -451,6 +451,14 @@ function sanitizeMuseumData(data) {
       if (data.rooms?.[k]) data.rooms[k].pos = [...DEFAULT_DATA.rooms[k].pos];
     });
     data.layoutVersion = 5;
+  }
+  if (data.rooms?.['4']?.name === 'Room 4: Neurotechnology') {
+    data.rooms['4'].name = 'Room 4: Nanotechnology';
+    data.rooms['4'].desc = DEFAULT_DATA.rooms['4'].desc;
+  }
+  const lobbyDir = data.boards.find(b => b.id === 'b-lobby-2');
+  if (lobbyDir && typeof lobbyDir.desc === 'string' && lobbyDir.desc.includes('Room 4 — Neurotechnology')) {
+    lobbyDir.desc = lobbyDir.desc.replace('Room 4 — Neurotechnology', 'Room 4 — Nanotechnology');
   }
   if (!data.roomExpansion) {
     data.roomExpansion = { lobby: 0, '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 };
@@ -1312,7 +1320,7 @@ function createDNAMotif(theme) {
   return g;
 }
 
-// R4 Neurotechnology: đám mây mạng nơ-ron (nút + kết nối) nhịp sáng nhẹ
+// R4 Nanotechnology: đám mây cấu trúc nano / mạng liên kết hạt nhịp sáng nhẹ
 function createNeuralMotif(theme) {
   const g = new THREE.Group();
   g.add(createPlinth(1.15, theme.accent));
@@ -1678,7 +1686,7 @@ function createGallerySign(roomId, title, subtitle, x, y, z, rotY) {
 createGallerySign('1', 'Room 1', 'Big Data', 0, 4.8, -HL + T / 2, 0);
 createGallerySign('2', 'Room 2', '3D Printing Technology', HW - T / 2, 4.8, -Z_PORTAL, -Math.PI / 2);
 createGallerySign('3', 'Room 3', 'Gene Technology', HW - T / 2, 4.8, Z_PORTAL, -Math.PI / 2);
-createGallerySign('4', 'Room 4', 'Neurotechnology', -HW + T / 2, 4.8, Z_PORTAL, Math.PI / 2);
+createGallerySign('4', 'Room 4', 'Nanotechnology', -HW + T / 2, 4.8, Z_PORTAL, Math.PI / 2);
 createGallerySign('5', 'Room 5', 'Internet of Things (IoT)', -HW + T / 2, 4.8, -Z_PORTAL, Math.PI / 2);
 
 // Hai màn hình holographic lớn trên tường Bắc của Sảnh (phía trên vùng gắn bảng)
@@ -1737,7 +1745,7 @@ function createLobbyScreens() {
     ctx.fillText('Five galleries. One future.', 90, 230);
     ctx.font = `400 42px ${SANS_FONT}`;
     ctx.fillStyle = '#b6c9da';
-    ctx.fillText('Big Data • 3D Printing • Gene Technology • Neurotechnology • IoT', 90, 312);
+    ctx.fillText('Big Data • 3D Printing • Gene Technology • Nanotechnology • IoT', 90, 312);
 
     roundRectPath(ctx, 90, 372, 620, 104, 52);
     ctx.fillStyle = rgbaCss(PALETTE.cyan, 0.14);
